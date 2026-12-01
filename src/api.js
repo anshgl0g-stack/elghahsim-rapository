@@ -53,6 +53,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ answers }),
     }),
+  adminUsers: () => request("/api/admin/users"),
+  adminLogs: (limit) => request(`/api/admin/logs${limit ? `?limit=${limit}` : ""}`),
   logout: () => request("/auth/logout", { method: "POST" }),
   register: (username, password, name) =>
     request("/auth/register", {

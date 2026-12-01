@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+﻿import React, { useEffect, useState, useCallback } from "react";
 import { api, setLang, getLang } from "./api.js";
 import { t } from "./i18n.js";
 import Login from "./components/Login.jsx";
@@ -9,6 +9,7 @@ import LessonView from "./pages/LessonView.jsx";
 import QuizView from "./pages/QuizView.jsx";
 import ExamPage from "./pages/ExamPage.jsx";
 import ProgressPage from "./pages/ProgressPage.jsx";
+import AdminPage from "./pages/AdminPage.jsx";
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || "#/");
@@ -59,7 +60,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    // refresh content in new language
     if (user) refresh();
   }, [lang]);
 
@@ -106,6 +106,7 @@ export default function App() {
   }
 
   const progressMap = Object.fromEntries(progress.map((p) => [p.lesson_id, p]));
+  const isAdmin = user?.username === "elghashim" || user?.role === "admin";
 
   let page;
   if (hash.startsWith("#/lesson/")) {
@@ -120,12 +121,14 @@ export default function App() {
     page = <ProgressPage stats={stats} progress={progress} lang={lang} />;
   } else if (hash.startsWith("#/exam")) {
     page = <ExamPage api={api} notify={notify} lang={lang} stats={stats} />;
+  } else if (hash.startsWith("#/admin")) {
+    page = isAdmin ? <AdminPage api={api} lang={lang} user={user} /> : <Dashboard stats={stats} progress={progressMap} bookmarks={bookmarks} user={user} lang={lang} />;
   } else {
     page = <Dashboard stats={stats} progress={progressMap} bookmarks={bookmarks} user={user} lang={lang} />;
   }
 
   return (
-    <Layout user={user} stats={stats} onLogout={handleLogout} notify={notify} lang={lang} toggleLang={toggleLang}>
+    <Layout user={user} stats={stats} onLogout={handleLogout} notify={notify} lang={lang} toggleLang={toggleLang} isAdmin={isAdmin}>
       {page}
       {toast && <div className="toast">{toast}</div>}
     </Layout>

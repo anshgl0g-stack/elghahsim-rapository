@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { t } from "../i18n.js";
 
-export default function Layout({ user, stats, onLogout, children, notify, lang, toggleLang }) {
+export default function Layout({ user, stats, onLogout, children, notify, lang, toggleLang, isAdmin }) {
   const [open, setOpen] = useState(false);
   const accuracy = stats ? stats.accuracy : 0;
   const completed = stats ? stats.completed : 0;
@@ -13,6 +13,9 @@ export default function Layout({ user, stats, onLogout, children, notify, lang, 
     { href: "#/exam", label: lang === "ar" ? "الامتحان العملي" : "Practical Exam", icon: "🏆" },
     { href: "#/progress", label: t(lang, "navProgress"), icon: "📈" },
   ];
+  if (isAdmin) {
+    links.push({ href: "#/admin", label: lang === "ar" ? "لوحة السرية" : "Admin Panel", icon: "🔒" });
+  }
 
   return (
     <div className="app-shell">
@@ -26,12 +29,7 @@ export default function Layout({ user, stats, onLogout, children, notify, lang, 
         </div>
         <nav>
           {links.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="nav-link"
-              onClick={() => setOpen(false)}
-            >
+            <a key={l.href} href={l.href} className="nav-link" onClick={() => setOpen(false)}>
               <span>{l.icon}</span> {l.label}
             </a>
           ))}
@@ -60,9 +58,7 @@ export default function Layout({ user, stats, onLogout, children, notify, lang, 
 
       <div className="main">
         <header className="topbar">
-          <button className="menu-btn" onClick={() => setOpen(!open)}>
-            ☰
-          </button>
+          <button className="menu-btn" onClick={() => setOpen(!open)}>☰</button>
           <div className="topbar-title">{lang === "ar" ? "elghashim • تعلّم الآلة" : "elghashim • Machine Learning"}</div>
           <button className="lang-toggle topbar-lang" onClick={toggleLang}>
             {lang === "ar" ? "EN" : "ع"}
