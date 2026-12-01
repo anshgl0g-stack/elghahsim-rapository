@@ -41,6 +41,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === "production";
 const isVercel = !!process.env.VERCEL;
+const isServerless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT);
 
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -50,21 +51,22 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
-// Normalize paths for Netlify/Vercel rewrites
+// Normalize paths for Netlify/Vercel serverless rewrites
 app.use((req, res, next) => {
-  const raw = req.url || "";
-  const prefixes = ["/.netlify/functions/api", "/.netlify/functions/api/api", "/.netlify/functions/api/auth"];
-  for (const pre of prefixes) {
-    if (req.url.startsWith(pre)) {
-      req.url = req.url.slice(pre.length) || "/";
-      break;
+  const before = req.url;
+  // Strip Netlify function prefix
+  req.url = req.url.replace(/^\/\.netlify\/functions\/[^/?]+/, "") || "/";
+  if (!req.url.startsWith("/")) req.url = "/" + req.url;
+  // If redirect gave /api/* -> function/:splat, we lost /api prefix; restore it
+  // But keep /api/... and /auth/... as-is
+  if (!req.url.startsWith("/api/") && req.url !== "/api" && !req.url.startsWith("/auth/") && req.url !== "/auth") {
+    // If original was an /api/* or /auth/* request routed here, keep sensible prefix
+    // Netlify redirect: /api/* -> /.netlify/functions/api/:splat => /:splat
+    // We detect by checking if it looks like an api route (not a static file)
+    if (before.includes("/.netlify/functions/")) {
+      req.url = "/api" + (req.url === "/" ? "" : req.url);
     }
   }
-  // also handle when path already contains /.netlify/functions/api
-  if (req.url.startsWith("/.netlify/functions/")) {
-    req.url = "/" + req.url.replace(/^\/\.netlify\/functions\/[^/]+\/?/, "");
-  }
-  if (!req.url.startsWith("/")) req.url = "/" + req.url;
   next();
 });
 
@@ -431,7 +433,8 @@ function setupStaticAndErrors() {
 // ---------- start ----------
 const ready = ensureSession();
 
-if (!isVercel) {
+const isMain = process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, "/").replace(/^\//, "")}`).href;
+if (!isServerless && isMain) {
   ready.then(() => {
     app.listen(PORT, () => {
       console.log(`\n  ML Learn running at http://localhost:${PORT}`);
