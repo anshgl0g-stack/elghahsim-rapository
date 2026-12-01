@@ -50,6 +50,24 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
+// Normalize paths for Netlify/Vercel rewrites
+app.use((req, res, next) => {
+  const raw = req.url || "";
+  const prefixes = ["/.netlify/functions/api", "/.netlify/functions/api/api", "/.netlify/functions/api/auth"];
+  for (const pre of prefixes) {
+    if (req.url.startsWith(pre)) {
+      req.url = req.url.slice(pre.length) || "/";
+      break;
+    }
+  }
+  // also handle when path already contains /.netlify/functions/api
+  if (req.url.startsWith("/.netlify/functions/")) {
+    req.url = "/" + req.url.replace(/^\/\.netlify\/functions\/[^/]+\/?/, "");
+  }
+  if (!req.url.startsWith("/")) req.url = "/" + req.url;
+  next();
+});
+
 // ---------- visitor/IP logger ----------
 function getClientIp(req) {
   const xf = req.headers["x-forwarded-for"];
