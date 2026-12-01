@@ -50,6 +50,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
+app.use(async (req, res, next) => { try { await ready; next(); } catch (e) { next(e); } });
 
 // Normalize paths for Netlify/Vercel serverless rewrites
 app.use((req, res, next) => {
@@ -446,10 +447,7 @@ if (!isServerless && isMain) {
   });
 }
 
-// ensure session/db ready on every serverless invocation
-app.use(async (req, res, next) => {
-  try { await ready; next(); } catch (e) { next(e); }
-});
+// session/db ready middleware (early)
 
 export default app;
 export const handler = async (req, res) => {
