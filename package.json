@@ -1,0 +1,35 @@
+{
+  "name": "ml-learn-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive Machine Learning learning platform with quizzes and persistent progress",
+  "scripts": {
+    "dev": "concurrently -k -n SERVER,CLIENT -c green,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "cross-env NODE_ENV=production node server/index.js",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "cors": "2.8.5",
+    "dotenv": "16.4.5",
+    "express": "4.21.0",
+    "express-session": "1.18.0",
+    "helmet": "7.1.0",
+    "passport": "0.7.0",
+    "passport-google-oauth20": "2.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.3.1",
+    "concurrently": "9.0.1",
+    "cross-env": "7.0.3",
+    "vite": "5.4.8"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
+  }
+}

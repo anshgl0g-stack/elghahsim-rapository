@@ -1,0 +1,68 @@
+const API = import.meta.env.VITE_API_URL || "";
+
+let LANG = localStorage.getItem("lang") || "ar";
+export function setLang(l) {
+  LANG = l;
+  localStorage.setItem("lang", l);
+}
+export function getLang() {
+  return LANG;
+}
+
+async function request(path, options = {}) {
+  const sep = path.includes("?") ? "&" : "?";
+  const url = `${API}${path}${sep}lang=${LANG}`;
+  const res = await fetch(url, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      msg = j.error || msg;
+    } catch {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export const api = {
+  me: () => request("/api/me"),
+  categories: () => request("/api/categories"),
+  lessons: () => request("/api/lessons"),
+  lesson: (id) => request(`/api/lessons/${id}`),
+  quiz: (id, count) =>
+    request(`/api/lessons/${id}/quiz${count ? `?count=${count}` : ""}`),
+  progress: () => request("/api/progress"),
+  saveProgress: (id, data) =>
+    request(`/api/progress/${id}`, { method: "POST", body: JSON.stringify(data) }),
+  submitQuiz: (id, answers) =>
+    request(`/api/quiz/${id}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
+  bookmarks: () => request("/api/bookmarks"),
+  toggleBookmark: (id) =>
+    request(`/api/bookmarks/${id}`, { method: "POST" }),
+  stats: () => request("/api/stats"),
+  exam: (count) => request(`/api/exam${count ? `?count=${count}` : ""}`),
+  submitExam: (answers) =>
+    request("/api/exam/submit", {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
+  logout: () => request("/auth/logout", { method: "POST" }),
+  register: (username, password, name) =>
+    request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ username, password, name }),
+    }),
+  login: (username, password) =>
+    request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  googleUrl: () => `${API}/auth/google`,
+};
