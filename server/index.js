@@ -36,7 +36,9 @@ import {
   totalQuestions,
 } from "./curriculum.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const currentDir = typeof __dirname !== "undefined"
+  ? __dirname
+  : path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === "production";
@@ -412,7 +414,7 @@ function safeUser(u) {
 }
 
 function setupStaticAndErrors() {
-  const distDir = path.join(__dirname, "..", "dist");
+  const distDir = path.join(currentDir, "..", "dist");
   if (fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get("*", (req, res, next) => {
