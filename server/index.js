@@ -425,7 +425,13 @@ if (!isVercel) {
   });
 }
 
-export default async function handler(req, res) {
+// ensure session/db ready on every serverless invocation
+app.use(async (req, res, next) => {
+  try { await ready; next(); } catch (e) { next(e); }
+});
+
+export default app;
+export const handler = async (req, res) => {
   await ready;
   return app(req, res);
-}
+};
