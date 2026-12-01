@@ -19,7 +19,10 @@ export default function Layout({ user, stats, onLogout, children, notify, lang, 
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="brand">
           <span className="brand-emoji">🧠</span>
-          <span className="brand-text">ML Learn</span>
+          <div className="brand-stack">
+            <span className="brand-text">elghashim</span>
+            <small className="brand-sub">{lang === "ar" ? "المنشئ • يرحّب بك" : "Creator • welcomes you"}</small>
+          </div>
         </div>
         <nav>
           {links.map((l) => (
@@ -60,7 +63,7 @@ export default function Layout({ user, stats, onLogout, children, notify, lang, 
           <button className="menu-btn" onClick={() => setOpen(!open)}>
             ☰
           </button>
-          <div className="topbar-title">{lang === "ar" ? "تعلّم الآلة" : "Machine Learning"}</div>
+          <div className="topbar-title">{lang === "ar" ? "elghashim • تعلّم الآلة" : "elghashim • Machine Learning"}</div>
           <button className="lang-toggle topbar-lang" onClick={toggleLang}>
             {lang === "ar" ? "EN" : "ع"}
           </button>

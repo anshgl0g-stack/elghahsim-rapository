@@ -42,7 +42,8 @@ export default function Dashboard({ stats, progress, bookmarks, user, lang }) {
       {party && <Confetti />}
       <section className="hero">
         <div className="hero-text">
-          <h1>{t(lang, "welcome")} {displayName} 🙂</h1>
+          <div className="creator-tag">elghashim</div>
+          <h1>{lang === "ar" ? `يرحّب بك، ${displayName}` : `welcomes you, ${displayName}`} 🙂</h1>
           <p>{t(lang, "heroText", { n: totals.totalLessons, q: totals.totalQuestions })}</p>
           {nextLesson && (
             <a className="btn btn-primary" href={`#/lesson/${nextLesson.id}`}>
