@@ -58,14 +58,15 @@ app.use((req, res, next) => {
   // Strip Netlify function prefix
   req.url = req.url.replace(/^\/\.netlify\/functions\/[^/?]+/, "") || "/";
   if (!req.url.startsWith("/")) req.url = "/" + req.url;
-  // If redirect gave /api/* -> function/:splat, we lost /api prefix; restore it
-  // But keep /api/... and /auth/... as-is
-  if (!req.url.startsWith("/api/") && req.url !== "/api" && !req.url.startsWith("/auth/") && req.url !== "/auth") {
-    // If original was an /api/* or /auth/* request routed here, keep sensible prefix
-    // Netlify redirect: /api/* -> /.netlify/functions/api/:splat => /:splat
-    // We detect by checking if it looks like an api route (not a static file)
-    if (before.includes("/.netlify/functions/")) {
-      req.url = "/api" + (req.url === "/" ? "" : req.url);
+  // Keep /api/... and /auth/... as-is. If a Netlify redirect stripped prefix, restore best-effort.
+  if (before.includes("/.netlify/functions/")) {
+    if (!req.url.startsWith("/api/") && req.url !== "/api" && !req.url.startsWith("/auth/") && req.url !== "/auth") {
+      const authPaths = ["/register", "/login", "/logout", "/google", "/google/callback"];
+      if (authPaths.some(p => req.url === p || req.url.startsWith(p + "?"))) {
+        req.url = "/api/auth" + req.url;
+      } else {
+        req.url = "/api" + (req.url === "/" ? "" : req.url);
+      }
     }
   }
   next();
