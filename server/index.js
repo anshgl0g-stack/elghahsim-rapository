@@ -93,6 +93,10 @@ async function ensureSession() {
       }));
       app.use(passport.initialize());
       app.use(passport.session());
+      app.use((req, res, next) => {
+        if (req.user?.id && !req.session.userId) req.session.userId = req.user.id;
+        next();
+      });
       setupPassport();
       setupRoutes();
       setupStaticAndErrors();
@@ -133,18 +137,24 @@ function setupPassport() {
 }
 
 function requireAuth(req, res, next) {
-  if (!req.user) return res.status(401).json({ error: "Not authenticated" });
+  if (!req.session?.userId || !req.user) return res.status(401).json({ error: "Not authenticated" });
   next();
 }
 
-function requireAdmin(req, res, next) {
-  if (!req.user) return res.status(401).json({ error: "Not authenticated" });
-  const uname = String(req.user.username || "").toLowerCase();
-  const role = String(req.user.role || "").toLowerCase();
-  if (uname !== "elghashim" && role !== "admin") {
-    return res.status(403).json({ error: "Forbidden" });
+async function requireElghashimAdmin(req, res, next) {
+  try {
+    const sessionUserId = req.session?.userId;
+    if (!sessionUserId) return res.status(401).json({ error: "Not authenticated" });
+    const dbUser = await findUserById(sessionUserId);
+    if (!dbUser) return res.status(401).json({ error: "Not authenticated" });
+    const uname = String(dbUser.username || "").trim().toLowerCase();
+    if (uname !== "elghashim") return res.status(403).json({ error: "Forbidden" });
+    req.user = dbUser;
+    next();
+  } catch (e) {
+    console.error("[admin auth]", e);
+    res.status(500).json({ error: "Internal server error" });
   }
-  next();
 }
 
 const pick = (field, lang) =>
@@ -167,7 +177,8 @@ function setupRoutes() {
       const user = await createLocalUser({ username, password, name });
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });
-        res.json({ ok: true, user: safeUser(user) });
+        req.session.userId = user.id;
+        req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
@@ -178,7 +189,8 @@ function setupRoutes() {
       const user = await authenticateLocalUser({ username, password });
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });
-        res.json({ ok: true, user: safeUser(user) });
+        req.session.userId = user.id;
+        req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(401).json({ error: e.message }); }
   });
@@ -191,7 +203,10 @@ function setupRoutes() {
 
   app.get("/auth/google/callback",
     passport.authenticate("google", { failureRedirect: "/?login_error=google" }),
-    (req, res) => res.redirect("/"));
+    (req, res) => {
+      req.session.userId = req.user?.id;
+      req.session.save(() => res.redirect("/"));
+    });
 
   app.post("/auth/logout", (req, res) => {
     req.logout((err) => {
@@ -355,10 +370,11 @@ function setupRoutes() {
   });
 
   // ---------- Admin (elghashim only) ----------
-  app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
+  app.use("/api/admin", requireElghashimAdmin);
+  app.get("/api/admin/users", async (req, res) => {
     res.json({ users: await getAllUsers() });
   });
-  app.get("/api/admin/logs", requireAuth, requireAdmin, async (req, res) => {
+  app.get("/api/admin/logs", async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit, 10) || 200, 1000);
     res.json({ logs: await getVisitorLogs(limit) });
   });
