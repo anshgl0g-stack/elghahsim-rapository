@@ -1,7 +1,0 @@
-﻿{
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" },
-    { "source": "/auth/:path*", "destination": "/api/index" },
-    { "source": "/((?!api/|auth/).*)", "destination": "/index.html" }
-  ]
-}
