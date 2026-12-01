@@ -55,16 +55,16 @@ export const api = {
     }),
   adminUsers: () => request("/api/admin/users"),
   adminLogs: (limit) => request(`/api/admin/logs${limit ? `?limit=${limit}` : ""}`),
-  logout: () => request("/auth/logout", { method: "POST" }),
+  logout: () => request("/api/auth/logout", { method: "POST" }),
   register: (username, password, name) =>
-    request("/auth/register", {
+    request("/api/auth/register", {
       method: "POST",
       body: JSON.stringify({ username, password, name }),
     }),
   login: (username, password) =>
-    request("/auth/login", {
+    request("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
-  googleUrl: () => `${API}/auth/google`,
+  googleUrl: () => `${API}/api/auth/google`,
 };

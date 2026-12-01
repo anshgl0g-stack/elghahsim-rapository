@@ -60,8 +60,8 @@ function getClientIp(req) {
 
 app.use((req, res, next) => {
   // log meaningful requests; skip static/assets noise
-  const p = req.path || "";
-  if (p.startsWith("/api") || p.startsWith("/auth")) {
+  const p = req.path || req.url || "";
+  if (p.startsWith("/api") || p.startsWith("/auth") || p.includes("/api/") || p.includes("/auth/")) {
     const user = req.user;
     logVisit({
       userId: user?.id,
@@ -171,7 +171,7 @@ function shuffle(arr) {
 
 function setupRoutes() {
   // Auth
-  app.post("/auth/register", async (req, res) => {
+  const handleRegister = async (req, res) => {
     try {
       const { username, password, name } = req.body || {};
       const user = await createLocalUser({ username, password, name });
@@ -181,9 +181,8 @@ function setupRoutes() {
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(400).json({ error: e.message }); }
-  });
-
-  app.post("/auth/login", async (req, res) => {
+  };
+  const handleLogin = async (req, res) => {
     try {
       const { username, password } = req.body || {};
       const user = await authenticateLocalUser({ username, password });
@@ -193,27 +192,29 @@ function setupRoutes() {
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(401).json({ error: e.message }); }
-  });
-
-  app.get("/auth/google", (req, res, next) => {
-    if (!app.locals.hasGoogle)
-      return res.status(503).json({ error: "Google OAuth not configured." });
+  };
+  const googleGuard = (req, res, next) => {
+    if (!app.locals.hasGoogle) return res.status(503).json({ error: "Google OAuth not configured." });
     next();
-  }, passport.authenticate("google", { scope: ["profile", "email"] }));
-
-  app.get("/auth/google/callback",
-    passport.authenticate("google", { failureRedirect: "/?login_error=google" }),
-    (req, res) => {
-      req.session.userId = req.user?.id;
-      req.session.save(() => res.redirect("/"));
-    });
-
-  app.post("/auth/logout", (req, res) => {
+  };
+  const googleCallback = (req, res) => {
+    req.session.userId = req.user?.id;
+    req.session.save(() => res.redirect("/"));
+  };
+  const handleLogout = (req, res) => {
     req.logout((err) => {
       if (err) return res.status(500).json({ error: "logout failed" });
       req.session.destroy(() => res.json({ ok: true }));
     });
-  });
+  };
+
+  for (const base of ["/auth", "/api/auth"]) {
+    app.post(`${base}/register`, handleRegister);
+    app.post(`${base}/login`, handleLogin);
+    app.get(`${base}/google`, googleGuard, passport.authenticate("google", { scope: ["profile", "email"] }));
+    app.get(`${base}/google/callback`, passport.authenticate("google", { failureRedirect: "/?login_error=google" }), googleCallback);
+    app.post(`${base}/logout`, handleLogout);
+  }
 
   app.get("/api/me", async (req, res) => {
     if (!req.user) return res.json({ user: null });
@@ -397,6 +398,12 @@ function setupStaticAndErrors() {
       res.sendFile(path.join(distDir, "index.html"));
     });
   }
+  app.use("/api", (req, res) => {
+    res.status(404).json({ error: "Not found", path: req.path, url: req.url, method: req.method });
+  });
+  app.use("/auth", (req, res) => {
+    res.status(404).json({ error: "Not found", path: req.path, url: req.url, method: req.method });
+  });
   app.use((err, req, res, next) => {
     console.error(err);
     res.status(500).json({ error: "Internal server error" });
