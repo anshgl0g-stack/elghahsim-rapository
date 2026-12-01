@@ -40,7 +40,7 @@ const currentDir = typeof __dirname !== "undefined"
   ? __dirname
   : path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 7860;
 const isProd = process.env.NODE_ENV === "production";
 const isVercel = !!process.env.VERCEL;
 const isServerless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT);
@@ -440,8 +440,8 @@ const ready = ensureSession();
 const isMain = process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, "/").replace(/^\//, "")}`).href;
 if (!isServerless && isMain) {
   ready.then(() => {
-    app.listen(PORT, () => {
-      console.log(`\n  ML Learn running at http://localhost:${PORT}`);
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`\n  ML Learn running at http://0.0.0.0:${PORT}`);
       console.log(`  ${totalLessons} lessons, ${totalQuestions} quiz questions loaded.\n`);
     });
   }).catch((err) => {
