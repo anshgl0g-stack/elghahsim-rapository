@@ -364,3 +364,16 @@ button, input, textarea, select { font-family: inherit; }
 /* boxes stay white */
 .stat-card,.cat-card,.lesson-card,.continue-card,.achievement-card,.content-section,.key-terms,.resources,.review-item,.progress-summary,.progress-table,.quiz-start-card,.result-banner,.exam-hero,.exam-lengths,.exam-cta-inner,.quiz-card,.game-card,.terminal-shell,.sim-card,.chapter-card,.login-card { background:#fff !important; color:#000 !important; }
 .social-links { display:flex; flex-direction:column; gap:.5rem; }
+/* Simulator + editor + games extras */
+.sim-controls { display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.slider { display:flex; flex-direction:column; gap:.35rem; font-weight:700; color:#000; flex:1; min-width:200px; }
+.slider input[type="range"] { width:100%; accent-color:#000; }
+.sim-svg { max-width:100%; height:auto; display:block; margin:.5rem 0; }
+.code-editor { width:100%; min-height:220px; background:#111; color:#f5f5f5; border:0; border-bottom:2px solid #333; padding:1rem; font-family: Consolas, "Courier New", monospace; font-size:.92rem; line-height:1.6; resize:vertical; outline:none; }
+.game-question { font-size:1.15rem; font-weight:800; color:#000; margin:.5rem 0 1rem; }
+.memory-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:.6rem; margin:.75rem 0; }
+.memory-card { padding:1rem .5rem; border-radius:14px; border:2px solid #000; background:#fff; color:#000; font-weight:800; cursor:pointer; min-height:64px; }
+.memory-card.open { background:#000; color:#fff; }
+.memory-card.matched { background:#16a34a; color:#fff; border-color:#16a34a; }
+.game-feedback { font-weight:900; font-size:1.05rem; color:#000; background:#f2f2f2; border:2px solid #000; border-radius:12px; padding:.75rem 1rem; margin:.5rem 0; }
+@media (max-width:560px){ .memory-grid{ grid-template-columns: repeat(3,1fr);} }
