@@ -48,6 +48,8 @@ export const api = {
   toggleBookmark: (id) =>
     request(`/api/bookmarks/${id}`, { method: "POST" }),
   stats: () => request("/api/stats"),
+  practiceQuestion: (lessonId) =>
+    request(`/api/practice/question${lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : ""}`),
   exam: (count) => request(`/api/exam${count ? `?count=${count}` : ""}`),
   submitExam: (answers, meta = {}) =>
     request("/api/exam/submit", {

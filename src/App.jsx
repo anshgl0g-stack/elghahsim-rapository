@@ -4,7 +4,6 @@ import { t } from "./i18n.js";
 import Login from "./components/Login.jsx";
 import Layout from "./components/Layout.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
-import LessonList from "./pages/LessonList.jsx";
 import LessonView from "./pages/LessonView.jsx";
 import QuizView from "./pages/QuizView.jsx";
 import ExamPage from "./pages/ExamPage.jsx";
@@ -59,16 +58,22 @@ export default function App() {
   if (!user) return <Login onLogin={() => refresh()} api={api} lang={lang} toggleLang={toggleLang} />;
 
   const isAdmin = user?.username === "elghashim" || user?.role === "admin";
+
+  const completedSet = new Set((progress || []).filter((p) => p.status === "completed").map((p) => p.lesson_id));
+  const unlockedSet = new Set();
+  (lessons || []).forEach((l, i) => {
+    if (i === 0 || completedSet.has(lessons[i - 1].id)) unlockedSet.add(l.id);
+  });
+
   let page;
   if (hash.startsWith("#/lesson/")) {
     const id = hash.replace("#/lesson/", "").split("?")[0];
-    page = <LessonView lessonId={id} api={api} lang={lang} notify={notify} onStats={() => refresh(true)} />;
+    page = <LessonView lessonId={id} api={api} lang={lang} notify={notify} onStats={() => refresh(true)} unlocked={unlockedSet.has(id)} />;
   } else if (hash.startsWith("#/quiz/")) {
     const raw = hash.replace("#/quiz/", ""); const [idPart, qs] = raw.split("?"); const params = new URLSearchParams(qs || "");
     page = <QuizView lessonId={idPart} count={parseInt(params.get("count"),10)||null} api={api} lang={lang} notify={notify} onStats={() => refresh(true)} />;
-  } else if (hash.startsWith("#/lessons")) page = <LessonList lessons={lessons} progress={progress} lang={lang} />;
-  else if (hash.startsWith("#/chapters")) page = <ChaptersPage lessons={lessons} progress={progress} lang={lang} />;
-  else if (hash.startsWith("#/games")) page = <GamesPage lang={lang} />;
+  } else if (hash.startsWith("#/chapters")) page = <ChaptersPage lessons={lessons} progress={progress} lang={lang} unlockedSet={unlockedSet} />;
+  else if (hash.startsWith("#/games")) page = <GamesPage lang={lang} progress={progress} api={api} notify={notify} />;
   else if (hash.startsWith("#/terminal")) page = <TerminalLab lang={lang} />;
   else if (hash.startsWith("#/simulator")) page = <SimulatorPage lang={lang} />;
   else if (hash.startsWith("#/progress")) page = <ProgressPage stats={stats} progress={progress} lang={lang} />;

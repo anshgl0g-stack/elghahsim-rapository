@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { t } from "../i18n.js";
 import Confetti from "../components/Confetti.jsx";
 
@@ -18,7 +18,7 @@ export default function ExamPage({ api, lang, notify, onStats }) {
       .then((d) => { setQuestions(d.exam || []); setCurrent(0); setAnswers({}); setResult(null); setStartedAt(Date.now()); })
       .catch((e) => notify(e.message))
       .finally(() => setLoading(false));
-  }, [pickCount]);
+  }, [pickCount, lang]);
 
   if (!pickCount) {
     const options = [5, 10, 15, 20];

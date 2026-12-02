@@ -20,7 +20,7 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
       .then((d) => { setQuestions(d.quiz || []); setCurrent(0); setAnswers({}); setResult(null); setStartedAt(Date.now()); })
       .catch((e) => notify(e.message))
       .finally(() => setLoading(false));
-  }, [lessonId, count]);
+  }, [lessonId, count, lang]);
 
   if (!count) {
     const options = [2, 3, 5, 10, 15];

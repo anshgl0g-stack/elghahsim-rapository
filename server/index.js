@@ -47,12 +47,53 @@ const isVercel = !!process.env.VERCEL;
 const isServerless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT);
 
 app.set("trust proxy", 1);
-app.use(helmet({ contentSecurityPolicy: false }));
+app.disable("x-powered-by");
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
 app.use(cors({
   origin: isProd ? true : "http://localhost:5173",
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
+
+// ---------- simple in-memory rate limiter (auth brute-force protection) ----------
+const rateBuckets = new Map();
+function rateLimit({ windowMs = 60_000, max = 10 } = {}) {
+  return (req, res, next) => {
+    const key = getClientIp(req) || req.ip || "unknown";
+    const now = Date.now();
+    let rec = rateBuckets.get(key);
+    if (!rec || now > rec.reset) {
+      rateBuckets.set(key, { count: 1, reset: now + windowMs });
+      return next();
+    }
+    rec.count += 1;
+    if (rec.count > max) {
+      res.setHeader("Retry-After", Math.ceil((rec.reset - now) / 1000));
+      return res.status(429).json({ error: "Too many attempts, please try again later" });
+    }
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets) if (now > v.reset) rateBuckets.delete(k);
+}, 120_000).unref?.();
 app.use(async (req, res, next) => { try { await ready; next(); } catch (e) { next(e); } });
 
 // Normalize paths for Netlify/Vercel serverless rewrites
@@ -183,7 +224,10 @@ function setupRoutes() {
         logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "register" });
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
-    } catch (e) { res.status(400).json({ error: e.message }); }
+    } catch (e) {
+      console.error("[register]", e.message);
+      res.status(400).json({ error: isProd ? "Registration failed" : e.message });
+    }
   };
   const handleLogin = async (req, res) => {
     try {
@@ -205,8 +249,8 @@ function setupRoutes() {
   };
 
   for (const base of ["/auth", "/api/auth"]) {
-    app.post(`${base}/register`, handleRegister);
-    app.post(`${base}/login`, handleLogin);
+    app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5 }), handleRegister);
+    app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10 }), handleLogin);
     app.post(`${base}/logout`, handleLogout);
   }
 
@@ -233,6 +277,7 @@ function setupRoutes() {
         chapterId: l.chapterId || null,
         difficulty: pick(l.difficulty, lang), duration: l.duration,
         summary: pick(l.summary, lang), questionCount: getQuiz(l.id).length,
+        keyTerms: pick(l.keyTerms, lang) || [],
       })),
     });
   });
@@ -383,6 +428,26 @@ function setupRoutes() {
   });
   app.get("/api/stats", requireAuth, async (req, res) => {
     res.json({ stats: await getUserStats(req.user.id) });
+  });
+  app.get("/api/practice/question", requireAuth, (req, res) => {
+    const lang = req.query.lang === "en" ? "en" : "ar";
+    const lessonId = String(req.query.lessonId || "");
+    let pool = lessonId ? getQuiz(lessonId) : [];
+    if (!pool.length) {
+      const ids = Object.keys(quizzes);
+      const rid = ids[Math.floor(Math.random() * ids.length)];
+      pool = getQuiz(rid);
+    }
+    if (!pool.length) return res.status(404).json({ error: "No questions" });
+    const q = pool[Math.floor(Math.random() * pool.length)];
+    res.json({
+      question: {
+        id: q.id,
+        prompt: pick(q.prompt, lang),
+        options: pick(q.options, lang),
+        answerIndex: q.answerIndex,
+      },
+    });
   });
   app.get("/api/achievements", requireAuth, async (req, res) => {
     res.json({ achievements: await getAchievements(req.user.id) });

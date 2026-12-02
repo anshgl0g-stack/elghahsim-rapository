@@ -8,6 +8,7 @@ export default function Dashboard({ stats, progress, lessons, lang }) {
   const byId = Object.fromEntries((lessons || []).map((l) => [l.id, l]));
   const achievements = stats?.achievements || [];
   const hasMathaber = achievements.some((a) => a.key === "mathaber_3_under_30");
+  const terms = Array.from(new Set((lessons || []).flatMap((l) => l.keyTerms || []).filter(Boolean)));
 
   return (
     <div className="page">
@@ -30,6 +31,11 @@ export default function Dashboard({ stats, progress, lessons, lang }) {
           </div>
           <a className="btn btn-primary" href="#/exam">{t(lang, "examStart")}</a>
         </div>
+      </div>
+
+      <div className="section-head"><h2>📖 {lang === "ar" ? "المصطلحات" : "Glossary"}</h2></div>
+      <div className="terms-cloud">
+        {terms.map((term) => <span key={term} className="term">{term}</span>)}
       </div>
 
       <div className="section-head"><h2>{t(lang, "achievements")}</h2></div>

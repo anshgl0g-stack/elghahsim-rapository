@@ -9,7 +9,6 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
 
   const links = [
     { href: "#/", label: t(lang, "navDash"), icon: "🏠" },
-    { href: "#/lessons", label: t(lang, "navLessons"), icon: "📚" },
     { href: "#/chapters", label: lang === "ar" ? "الشباتر" : "Chapters", icon: "🗂️" },
     { href: "#/games", label: lang === "ar" ? "الألعاب التفاعلية" : "Interactive Games", icon: "🎮" },
     { href: "#/terminal", label: lang === "ar" ? "التريمنال" : "Terminal Lab", icon: "⌨️" },

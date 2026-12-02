@@ -108,12 +108,15 @@ export async function initDb() {
 }
 
 async function ensureColumn(client, table, column, def) {
+  if (!/^[a-z_]+$/.test(table) || !/^[a-z_]+$/.test(column)) {
+    throw new Error("Invalid identifier");
+  }
   const res = await client.query(
     `SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`,
     [table, column]
   );
   if (res.rowCount === 0) {
-    await client.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+    await client.query("ALTER TABLE " + table + " ADD COLUMN " + column + " " + def);
   }
 }
 
