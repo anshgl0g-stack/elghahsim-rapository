@@ -343,3 +343,24 @@ button, input, textarea, select { font-family: inherit; }
 .review-opt.opt-correct { box-shadow: 0 0 0 2px rgba(22,163,74,.15); }
 .review-opt.opt-wrong { box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
 .option { border-radius: 18px; }
+/* Override: sidebar black, page bg black, boxes white */
+:root { --sidebar-bg:#000; --sidebar-text:#fff; --page-bg:#000; }
+.app, .main { background:#000 !important; }
+.sidebar { background:#000 !important; color:#fff !important; border-right:2px solid #fff !important; }
+[dir="rtl"] .sidebar { border-right:0 !important; border-left:2px solid #fff !important; }
+.sidebar .brand-title, .sidebar .brand-sub, .sidebar .nav-item, .sidebar .user-meta b, .sidebar .user-meta small { color:#fff !important; }
+.sidebar .nav-item:hover { background:#111 !important; border-color:#fff !important; }
+.sidebar .nav-item.active { background:#fff !important; color:#000 !important; border-color:#fff !important; }
+.sidebar .brand-dot, .sidebar .user-avatar { background:#fff !important; color:#000 !important; }
+.sidebar .logout-btn, .sidebar .social-link { background:#000 !important; color:#fff !important; border-color:#fff !important; }
+.sidebar .logout-btn:hover, .sidebar .social-link:hover { background:#fff !important; color:#000 !important; }
+.topbar { background:#000 !important; border-bottom:2px solid #fff !important; }
+.topbar-title { color:#fff !important; }
+.menu-btn { background:#fff !important; color:#000 !important; border-color:#fff !important; }
+.lang-toggle { background:#fff !important; color:#000 !important; border-color:#fff !important; }
+.content { background:#000 !important; }
+.page h1, .section-head h2 { color:#fff !important; }
+.page-sub { color:#ddd !important; }
+/* boxes stay white */
+.stat-card,.cat-card,.lesson-card,.continue-card,.achievement-card,.content-section,.key-terms,.resources,.review-item,.progress-summary,.progress-table,.quiz-start-card,.result-banner,.exam-hero,.exam-lengths,.exam-cta-inner,.quiz-card,.game-card,.terminal-shell,.sim-card,.chapter-card,.login-card { background:#fff !important; color:#000 !important; }
+.social-links { display:flex; flex-direction:column; gap:.5rem; }

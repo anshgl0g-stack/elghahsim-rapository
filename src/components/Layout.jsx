@@ -45,7 +45,11 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
             <div className="user-meta"><b>{displayName}</b><small>✅ {completed} · 🎯 {accuracy}%</small></div>
           </div>
           <button className="logout-btn" onClick={onLogout}>{t(lang, "logout")}</button>
-          <a className="social-link" href="https://www.instagram.com/elghashim" target="_blank" rel="noreferrer">📷 Instagram @elghashim</a>
+          <div className="social-links">
+            <a className="social-link" href="https://www.instagram.com/mohmed_m_bakr" target="_blank" rel="noreferrer">📷 Instagram</a>
+            <a className="social-link" href="https://www.facebook.com/ELGHASHIM" target="_blank" rel="noreferrer">📘 Facebook</a>
+            <a className="social-link" href="https://www.linkedin.com/in/elghashim-elmaftol" target="_blank" rel="noreferrer">💼 LinkedIn</a>
+          </div>
         </div>
       </aside>
 
