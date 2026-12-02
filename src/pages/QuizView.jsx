@@ -1,206 +1,144 @@
 import React, { useEffect, useState } from "react";
 import { t } from "../i18n.js";
+import Confetti from "../components/Confetti.jsx";
 
-const LENGTHS = [3, 5, 10, 15];
-
-export default function QuizView({ id, api, notify, onUpdate, lang }) {
-  const [stage, setStage] = useState("start"); // start | quiz | result
-  const [available, setAvailable] = useState(0);
-  const [length, setLength] = useState(null);
-  const [quiz, setQuiz] = useState([]);
+export default function QuizView({ lessonId, api, lang, notify, onStats, count: initialCount }) {
+  const [questions, setQuestions] = useState(null);
+  const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [current, setCurrent] = useState(0);
+  const [startedAt, setStartedAt] = useState(null);
+  const [pickCount, setPickCount] = useState(initialCount || null);
+
+  const count = pickCount;
 
   useEffect(() => {
-    api.quiz(id, 1).then((d) => setAvailable(d.available)).catch(() => {});
-    setStage("start");
-    setLength(null);
-    setQuiz([]);
-    setAnswers({});
-    setResult(null);
-    setCurrent(0);
-  }, [id, lang]);
-
-  const begin = async (count) => {
-    setLength(count);
+    if (!count) return;
     setLoading(true);
-    setError(null);
-    try {
-      const d = await api.quiz(id, count);
-      setQuiz(d.quiz);
-      setAnswers({});
-      setCurrent(0);
-      setStage("quiz");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    api.quiz(lessonId, count)
+      .then((d) => { setQuestions(d.quiz || []); setCurrent(0); setAnswers({}); setResult(null); setStartedAt(Date.now()); })
+      .catch((e) => notify(e.message))
+      .finally(() => setLoading(false));
+  }, [lessonId, count]);
 
-  const select = (qid, idx) => setAnswers((a) => ({ ...a, [qid]: idx }));
-
-  const submit = async () => {
-    try {
-      const r = await api.submitQuiz(id, answers);
-      setResult(r);
-      setStage("result");
-      notify(t(lang, r.passed ? "wellDone" : "tryAgain"));
-      onUpdate();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      notify(e.message);
-    }
-  };
-
-  // ---------- start screen ----------
-  if (stage === "start") {
+  if (!count) {
+    const options = [2, 3, 5, 10, 15];
     return (
       <div className="quiz-start">
-        <a href={`#/lesson/${id}`} className="back-link">{t(lang, "backLesson")}</a>
         <div className="quiz-start-card">
-          <div className="quiz-start-emoji">📝</div>
-          <h1>{t(lang, "pickLength")}</h1>
-          <p className="muted">
-            {lang === "ar"
-              ? `متاح ${available} سؤالاً في هذا الدرس.`
-              : `${available} questions available for this lesson.`}
-          </p>
+          <div className="quiz-start-emoji">🧠</div>
+          <h1>{t(lang, "quizTitle")}</h1>
+          <p className="muted">{t(lang, "quizChoose")}</p>
           <div className="length-grid">
-            {LENGTHS.map((n) => (
-              <button
-                key={n}
-                className="length-card"
-                onClick={() => begin(n)}
-                disabled={n > available || loading}
-              >
-                <b>{n}</b>
-                <small>{t(lang, "questions")}</small>
+            {options.map((n) => (
+              <button key={n} className="length-card" onClick={() => setPickCount(n)}>
+                <b>{n}</b><small>{t(lang, "qCount")}</small>
               </button>
             ))}
-            <button
-              className="length-card"
-              onClick={() => begin(null)}
-              disabled={loading}
-            >
-              <b>{available}</b>
-              <small>{t(lang, "allCount")}</small>
-            </button>
           </div>
-          {loading && <div className="spinner" style={{ margin: "1rem auto" }} />}
-          {error && <div className="error-box">{error}</div>}
         </div>
       </div>
     );
   }
 
-  // ---------- result ----------
-  if (stage === "result" && result) {
+  if (loading || !questions) return <div className="loading-screen"><div className="spinner" /><p>...</p></div>;
+  if (!questions.length) return <div className="empty">No quiz</div>;
+
+  if (result) {
     const pct = Math.round((result.score / result.total) * 100);
+    const pass = result.passed;
+    const wrong = result.review.filter((r) => !r.correct).length;
     return (
-      <div className="quiz-result">
-        <div className={`result-banner ${result.passed ? "pass" : "fail"}`}>
-          <div className="result-emoji">{result.passed ? "🎉" : "💪"}</div>
-          <h1>{t(lang, result.passed ? "quizPassed" : "quizFailed")}</h1>
-          <p>{t(lang, "yourScore")} <b>{result.score}</b> / {result.total} ({pct}%)</p>
+      <div className="quiz-wrap quiz-result">
+        {pass && <Confetti />}
+        <div className={`result-banner ${pass ? "pass" : "fail"}`}>
+          <div className="result-emoji">{pass ? "🏆" : "💪"}</div>
+          <h1>{result.score} / {result.total} <span className="muted">({pct}%)</span></h1>
+          <p>{pass ? t(lang, "passed") : t(lang, "betterNext")}</p>
+          {!pass && wrong > 0 && <div className="encourage-msg">{t(lang, "betterNext")}</div>}
         </div>
 
+        {result.newAchievements?.length > 0 && (
+          <div className="achievement-card" style={{marginBottom:"1.5rem"}}>
+            <div className="ach-icon">🏅</div>
+            <h3>{t(lang, "badgeUnlocked")} — {t(lang, "mathaber")}</h3>
+            <p>{t(lang, "mathaberDesc")}</p>
+          </div>
+        )}
+
+        <h2>{t(lang, "review")}</h2>
         <div className="review-list">
-          {result.review.map((q, i) => (
-            <div key={q.id} className={`review-item ${q.correct ? "correct" : "wrong"}`}>
+          {result.review.map((r, i) => (
+            <div key={r.id} className={`review-item ${r.correct ? "correct" : "wrong"}`}>
               <div className="review-head">
                 <span className="review-num">{i + 1}</span>
-                <b>{q.prompt}</b>
-                <span className="review-mark">{q.correct ? "✓" : "✗"}</span>
+                <b>{r.prompt}</b>
+                <span className="review-mark">{r.correct ? "✓ " + t(lang, "correct") : "✗ " + t(lang, "wrong")}</span>
               </div>
               <div className="review-options">
-                {q.options.map((opt, oi) => {
-                  let cls = "";
-                  if (oi === q.answerIndex) cls = "opt-correct";
-                  else if (oi === q.selected) cls = "opt-wrong";
-                  return (
-                    <div key={oi} className={`review-opt ${cls}`}>
-                      {opt}
-                      {oi === q.answerIndex && " ✓"}
-                      {oi === q.selected && oi !== q.answerIndex && " ✗"}
-                    </div>
-                  );
+                {r.options.map((opt, idx) => {
+                  let cls = "review-opt";
+                  if (idx === r.answerIndex) cls += " opt-correct";
+                  if (idx === r.selected && idx !== r.answerIndex) cls += " opt-wrong";
+                  return <div key={idx} className={cls}>{opt}</div>;
                 })}
               </div>
-              <p className="review-explain">{q.explanation}</p>
+              <p className="review-explain">{r.explanation}</p>
             </div>
           ))}
         </div>
 
         <div className="quiz-actions">
-          <button className="btn btn-ghost" onClick={() => setStage("start")}>
-            {t(lang, "retry")}
-          </button>
-          <a className="btn btn-primary" href={`#/lesson/${id}`}>{t(lang, "backToLesson")}</a>
-          <a className="btn btn-ghost" href="#/lessons">{t(lang, "allLessons")}</a>
+          <a className="btn btn-ghost" href={`#/lesson/${lessonId}`}>{t(lang, "backToLesson")}</a>
+          <button className="btn btn-primary" onClick={() => { setPickCount(null); setResult(null); }}>{t(lang, "retry")}</button>
         </div>
       </div>
     );
   }
 
-  // ---------- quiz ----------
-  const q = quiz[current];
+  const q = questions[current];
+  const selected = answers[q.id];
   const answeredCount = Object.keys(answers).length;
-  const isLast = current === quiz.length - 1;
+  const progressPct = (answeredCount / questions.length) * 100;
+
+  const submit = async () => {
+    setLoading(true);
+    try {
+      const durationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : 0;
+      const res = await api.submitQuiz(lessonId, answers, { durationSec, mode: count === 2 ? "quick" : "quiz" });
+      setResult(res);
+      onStats && onStats();
+      if (res.passed) notify(t(lang, "passed"));
+    } catch (e) { notify(e.message); }
+    finally { setLoading(false); }
+  };
 
   return (
-    <div className="quiz-view">
-      <div className="quiz-top">
-        <a href={`#/lesson/${id}`} className="back-link">{t(lang, "backLesson")}</a>
-        <div className="quiz-progress">
-          <span>{t(lang, "question")} {current + 1} {t(lang, "of")} {quiz.length}</span>
-          <div className="bar">
-            <div className="bar-fill" style={{ width: `${((current + 1) / quiz.length) * 100}%` }} />
-          </div>
-        </div>
-      </div>
-
+    <div className="quiz-wrap">
+      <div className="quiz-progress-bar"><div className="quiz-progress-fill" style={{ width: `${progressPct}%` }} /></div>
       <div className="quiz-card">
+        <div className="quiz-top">
+          <span className="q-pill">{t(lang, "questionOf")} {current + 1} {t(lang, "of")} {questions.length}</span>
+          <span>{answeredCount}/{questions.length}</span>
+        </div>
         <h2>{q.prompt}</h2>
         <div className="options">
-          {q.options.map((opt, oi) => (
-            <button
-              key={oi}
-              className={`option ${answers[q.id] === oi ? "selected" : ""}`}
-              onClick={() => select(q.id, oi)}
-            >
-              <span className="opt-letter">{String.fromCharCode(1575 + oi)}</span>
-              {opt}
+          {q.options.map((opt, idx) => (
+            <button key={idx} className={`option ${selected === idx ? "selected" : ""}`} onClick={() => setAnswers((a) => ({ ...a, [q.id]: idx }))}>
+              <span className="opt-letter">{String.fromCharCode(65 + idx)}</span>
+              <span>{opt}</span>
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="quiz-nav">
-        <button className="btn btn-ghost" disabled={current === 0} onClick={() => setCurrent((c) => c - 1)}>
-          → {t(lang, "prev")}
-        </button>
-        <div className="dots">
-          {quiz.map((qq, i) => (
-            <button
-              key={qq.id}
-              className={`dot ${i === current ? "active" : ""} ${answers[qq.id] !== undefined ? "answered" : ""}`}
-              onClick={() => setCurrent(i)}
-            />
-          ))}
+        <div className="quiz-nav">
+          <button className="btn btn-ghost" disabled={current === 0} onClick={() => setCurrent((c) => c - 1)}>{t(lang, "prev")}</button>
+          {current < questions.length - 1 ? (
+            <button className="btn btn-primary" onClick={() => setCurrent((c) => c + 1)}>{t(lang, "next")}</button>
+          ) : (
+            <button className="btn btn-primary" disabled={answeredCount < questions.length || loading} onClick={submit}>{t(lang, "submit")}</button>
+          )}
         </div>
-        {isLast ? (
-          <button className="btn btn-primary" disabled={answeredCount < quiz.length} onClick={submit}>
-            {t(lang, "submit")} ({answeredCount}/{quiz.length})
-          </button>
-        ) : (
-          <button className="btn btn-primary" onClick={() => setCurrent((c) => c + 1)}>
-            {t(lang, "next")} ←
-          </button>
-        )}
       </div>
     </div>
   );

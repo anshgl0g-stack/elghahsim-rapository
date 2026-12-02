@@ -50,6 +50,8 @@ export async function initDb() {
         score         INTEGER NOT NULL,
         total         INTEGER NOT NULL,
         answers       TEXT,
+        duration_sec  INTEGER DEFAULT 0,
+        mode          TEXT DEFAULT 'quiz',
         created_at    TIMESTAMPTZ DEFAULT NOW()
       );
 
@@ -59,6 +61,16 @@ export async function initDb() {
         lesson_id     TEXT NOT NULL,
         created_at    TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE(user_id, lesson_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS achievements (
+        id           SERIAL PRIMARY KEY,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key          TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        meta         JSONB DEFAULT '{}'::jsonb,
+        awarded_at   TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, key)
       );
 
       CREATE TABLE IF NOT EXISTS visitor_logs (
@@ -84,6 +96,10 @@ export async function initDb() {
     await ensureColumn(client, "users", "username", "TEXT");
     await ensureColumn(client, "users", "password_hash", "TEXT");
     await ensureColumn(client, "users", "role", "TEXT DEFAULT 'user'");
+    await ensureColumn(client, "progress", "completed_at", "TIMESTAMPTZ");
+    await ensureColumn(client, "progress", "completion_duration_sec", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "quiz_attempts", "duration_sec", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "quiz_attempts", "mode", "TEXT DEFAULT 'quiz'");
   } finally {
     client.release();
   }
@@ -211,17 +227,24 @@ export async function getUserProgress(userId) {
 }
 
 export async function saveProgress(userId, lessonId, data) {
-  const { status, quizScore, quizTotal, lastPosition } = data;
+  const { status, quizScore, quizTotal, lastPosition, completionDurationSec } = data;
+  const completedAt = status === "completed" ? new Date().toISOString() : null;
   await pool.query(
-    `INSERT INTO progress (user_id, lesson_id, status, quiz_score, quiz_total, last_position, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, NOW())
+    `INSERT INTO progress (user_id, lesson_id, status, quiz_score, quiz_total, last_position, completed_at, completion_duration_sec, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
      ON CONFLICT(user_id, lesson_id) DO UPDATE SET
        status = EXCLUDED.status,
-       quiz_score = EXCLUDED.quiz_score,
-       quiz_total = EXCLUDED.quiz_total,
+       quiz_score = GREATEST(progress.quiz_score, EXCLUDED.quiz_score),
+       quiz_total = CASE WHEN EXCLUDED.quiz_total >= progress.quiz_total THEN EXCLUDED.quiz_total ELSE progress.quiz_total END,
        last_position = EXCLUDED.last_position,
+       completed_at = COALESCE(progress.completed_at, EXCLUDED.completed_at),
+       completion_duration_sec = CASE
+         WHEN EXCLUDED.completion_duration_sec > 0 AND (progress.completion_duration_sec = 0 OR EXCLUDED.completion_duration_sec < progress.completion_duration_sec)
+           THEN EXCLUDED.completion_duration_sec
+         ELSE progress.completion_duration_sec
+       END,
        updated_at = NOW()`,
-    [userId, lessonId, status ?? "not_started", quizScore ?? 0, quizTotal ?? 0, lastPosition ?? 0]
+    [userId, lessonId, status ?? "not_started", quizScore ?? 0, quizTotal ?? 0, lastPosition ?? 0, completedAt, completionDurationSec ?? 0]
   );
   return row(await pool.query(
     "SELECT * FROM progress WHERE user_id = $1 AND lesson_id = $2",
@@ -229,10 +252,12 @@ export async function saveProgress(userId, lessonId, data) {
   ));
 }
 
-export async function recordQuizAttempt(userId, lessonId, score, total, answers) {
+export async function recordQuizAttempt(userId, lessonId, score, total, answers, meta = {}) {
+  const durationSec = Math.max(0, Number(meta.durationSec || 0));
+  const mode = String(meta.mode || "quiz");
   await pool.query(
-    "INSERT INTO quiz_attempts (user_id, lesson_id, score, total, answers) VALUES ($1, $2, $3, $4, $5)",
-    [userId, lessonId, score, total, JSON.stringify(answers)]
+    "INSERT INTO quiz_attempts (user_id, lesson_id, score, total, answers, duration_sec, mode) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    [userId, lessonId, score, total, JSON.stringify(answers), durationSec, mode]
   );
   return row(await pool.query(
     "SELECT * FROM quiz_attempts WHERE user_id = $1 AND lesson_id = $2 ORDER BY created_at DESC LIMIT 1",
@@ -261,6 +286,45 @@ export async function getBookmarks(userId) {
   return res.rows.map((r) => r.lesson_id);
 }
 
+export async function getAchievements(userId) {
+  return rows(await pool.query(
+    "SELECT * FROM achievements WHERE user_id = $1 ORDER BY awarded_at DESC",
+    [userId]
+  ));
+}
+
+export async function awardAchievement(userId, key, title, meta = {}) {
+  const res = await pool.query(
+    `INSERT INTO achievements (user_id, key, title, meta)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, key) DO NOTHING
+     RETURNING *`,
+    [userId, key, title, JSON.stringify(meta)]
+  );
+  return row(res);
+}
+
+export async function evaluateMathaber(userId) {
+  const res = await pool.query(
+    `SELECT lesson_id, completed_at, completion_duration_sec
+     FROM progress
+     WHERE user_id = $1 AND status = 'completed' AND completed_at IS NOT NULL
+     ORDER BY completed_at DESC
+     LIMIT 3`,
+    [userId]
+  );
+  const rows3 = res.rows;
+  if (rows3.length < 3) return null;
+  const allFast = rows3.every((r) => Number(r.completion_duration_sec) > 0 && Number(r.completion_duration_sec) <= 1800);
+  if (!allFast) return null;
+  const key = "mathaber_3_under_30";
+  const title = "المثابر";
+  return awardAchievement(userId, key, title, {
+    lessons: rows3.map((r) => r.lesson_id),
+    thresholdSec: 1800,
+  });
+}
+
 export async function getUserStats(userId) {
   const progress = await getUserProgress(userId);
   const completed = progress.filter((p) => p.status === "completed").length;
@@ -268,10 +332,17 @@ export async function getUserStats(userId) {
   const totalScore = progress.reduce((s, p) => s + (p.quiz_score || 0), 0);
   const totalQuiz = progress.reduce((s, p) => s + (p.quiz_total || 0), 0);
   const attemptsRes = await pool.query(
-    "SELECT COUNT(*)::int AS c FROM quiz_attempts WHERE user_id = $1",
+    "SELECT COUNT(*)::int AS c, COALESCE(AVG(duration_sec),0)::int AS avg_duration, COALESCE(AVG(score::float / NULLIF(total,0)),0) AS avg_acc FROM quiz_attempts WHERE user_id = $1",
+    [userId]
+  );
+  const examRes = await pool.query(
+    "SELECT COUNT(*)::int AS c, COALESCE(AVG(duration_sec),0)::int AS avg_duration, COALESCE(AVG(score::float / NULLIF(total,0)),0) AS avg_acc FROM quiz_attempts WHERE user_id = $1 AND mode = 'exam'",
     [userId]
   );
   const bookmarks = await getBookmarks(userId);
+  const achievements = await getAchievements(userId);
+  const attemptRow = attemptsRes.rows[0] || {};
+  const examRow = examRes.rows[0] || {};
   return {
     completed,
     inProgress,
@@ -279,8 +350,14 @@ export async function getUserStats(userId) {
     totalScore,
     totalQuiz,
     accuracy: totalQuiz ? Math.round((totalScore / totalQuiz) * 100) : 0,
-    attempts: attemptsRes.rows[0].c,
+    attempts: attemptRow.c || 0,
+    avgDurationSec: attemptRow.avg_duration || 0,
+    avgAccuracyRate: Math.round((Number(attemptRow.avg_acc || 0)) * 100),
+    examAttempts: examRow.c || 0,
+    examAvgDurationSec: examRow.avg_duration || 0,
+    examAccuracy: Math.round((Number(examRow.avg_acc || 0)) * 100),
     bookmarks,
+    achievements,
   };
 }
 

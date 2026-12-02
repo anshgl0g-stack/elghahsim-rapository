@@ -1,9 +1,8 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import express from "express";
 import session from "express-session";
 import createSessionStore from "./sessionStore.js";
 import passport from "passport";
-import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import helmet from "helmet";
 import cors from "cors";
 import path from "node:path";
@@ -14,7 +13,6 @@ import {
   initDb,
   createLocalUser,
   authenticateLocalUser,
-  upsertGoogleUser,
   findUserById,
   getUserProgress,
   saveProgress,
@@ -25,6 +23,9 @@ import {
   logVisit,
   getVisitorLogs,
   getAllUsers,
+  getAchievements,
+  evaluateMathaber,
+  awardAchievement,
 } from "./db.js";
 import {
   lessons,
@@ -135,29 +136,6 @@ function setupPassport() {
     try { done(null, (await findUserById(id)) || false); }
     catch (e) { done(e); }
   });
-
-  const hasGoogle = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET;
-  if (hasGoogle) {
-    passport.use(new GoogleStrategy({
-      clientID: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",
-    }, async (accessToken, refreshToken, profile, done) => {
-      try {
-        const email = profile.emails?.[0]?.value || `${profile.id}@google.local`;
-        const user = await upsertGoogleUser({
-          googleId: profile.id,
-          email,
-          name: profile.displayName || "Learner",
-          avatar: profile.photos?.[0]?.value || null,
-        });
-        return done(null, user);
-      } catch (err) { return done(err); }
-    }));
-  } else {
-    console.warn("[auth] Google OAuth not configured.");
-  }
-  app.locals.hasGoogle = hasGoogle;
 }
 
 function requireAuth(req, res, next) {
@@ -202,6 +180,7 @@ function setupRoutes() {
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });
         req.session.userId = user.id;
+        logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "register" });
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(400).json({ error: e.message }); }
@@ -213,17 +192,10 @@ function setupRoutes() {
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });
         req.session.userId = user.id;
+        logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "login" });
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
     } catch (e) { res.status(401).json({ error: e.message }); }
-  };
-  const googleGuard = (req, res, next) => {
-    if (!app.locals.hasGoogle) return res.status(503).json({ error: "Google OAuth not configured." });
-    next();
-  };
-  const googleCallback = (req, res) => {
-    req.session.userId = req.user?.id;
-    req.session.save(() => res.redirect("/"));
   };
   const handleLogout = (req, res) => {
     req.logout((err) => {
@@ -235,8 +207,6 @@ function setupRoutes() {
   for (const base of ["/auth", "/api/auth"]) {
     app.post(`${base}/register`, handleRegister);
     app.post(`${base}/login`, handleLogin);
-    app.get(`${base}/google`, googleGuard, passport.authenticate("google", { scope: ["profile", "email"] }));
-    app.get(`${base}/google/callback`, passport.authenticate("google", { failureRedirect: "/?login_error=google" }), googleCallback);
     app.post(`${base}/logout`, handleLogout);
   }
 
@@ -313,7 +283,7 @@ function setupRoutes() {
     const lang = req.query.lang === "en" ? "en" : "ar";
     const quiz = getQuiz(lessonId);
     if (!quiz.length) return res.status(404).json({ error: "No quiz for this lesson" });
-    const { answers } = req.body || {};
+    const { answers, durationSec = 0, mode = "quiz" } = req.body || {};
     const askedIds = answers && typeof answers === "object" ? Object.keys(answers) : [];
     const asked = quiz.filter((q) => askedIds.includes(q.id));
     const graded = asked.length ? asked : quiz;
@@ -328,13 +298,19 @@ function setupRoutes() {
       };
     });
     const total = graded.length;
-    await recordQuizAttempt(req.user.id, lessonId, score, total, answers || {});
+    await recordQuizAttempt(req.user.id, lessonId, score, total, answers || {}, { durationSec, mode });
     const passed = score / total >= 0.7;
     await saveProgress(req.user.id, lessonId, {
       status: passed ? "completed" : "in_progress",
       quizScore: score, quizTotal: total,
+      completionDurationSec: passed ? Math.max(0, Number(durationSec || 0)) : 0,
     });
-    res.json({ score, total, passed, review });
+    const newAchievements = [];
+    if (passed) {
+      const a = await evaluateMathaber(req.user.id);
+      if (a) newAchievements.push(a);
+    }
+    res.json({ score, total, passed, review, newAchievements });
   });
 
   // Exam
@@ -361,9 +337,9 @@ function setupRoutes() {
     });
   });
 
-  app.post("/api/exam/submit", requireAuth, (req, res) => {
+  app.post("/api/exam/submit", requireAuth, async (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "ar";
-    const { answers } = req.body || {};
+    const { answers, durationSec = 0 } = req.body || {};
     const byKey = new Map(allQuestionsFlat().map((x) => [`${x.lessonId}::${x.q.id}`, x]));
     const askedKeys = answers && typeof answers === "object" ? Object.keys(answers) : [];
     const graded = askedKeys.map((k) => byKey.get(k)).filter(Boolean);
@@ -380,7 +356,21 @@ function setupRoutes() {
       };
     });
     const total = graded.length;
-    res.json({ score, total, passed: total > 0 && score / total >= 0.7, review });
+    await recordQuizAttempt(req.user.id, "exam", score, total, answers || {}, { durationSec, mode: "exam" });
+    const accuracy = total ? score / total : 0;
+    const speedPerMin = durationSec > 0 ? (total / (durationSec / 60)) : 0;
+    const competitiveness = Math.round((accuracy * 0.7 + Math.min(speedPerMin / 4, 1) * 0.3) * 100);
+    const passed = total > 0 && accuracy >= 0.7;
+    res.json({
+      score, total, passed, review,
+      metrics: {
+        durationSec: Math.max(0, Number(durationSec || 0)),
+        speedPerMin: Number(speedPerMin.toFixed(2)),
+        accuracy: Math.round(accuracy * 100),
+        competitiveness,
+        determination: passed && competitiveness >= 70 ? "high" : passed ? "medium" : "rising",
+      },
+    });
   });
 
   app.get("/api/bookmarks", requireAuth, async (req, res) => {
@@ -392,6 +382,9 @@ function setupRoutes() {
   });
   app.get("/api/stats", requireAuth, async (req, res) => {
     res.json({ stats: await getUserStats(req.user.id) });
+  });
+  app.get("/api/achievements", requireAuth, async (req, res) => {
+    res.json({ achievements: await getAchievements(req.user.id) });
   });
 
   // ---------- Admin (elghashim only) ----------

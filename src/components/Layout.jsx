@@ -1,68 +1,59 @@
 ﻿import React, { useState } from "react";
 import { t } from "../i18n.js";
 
-export default function Layout({ user, stats, onLogout, children, notify, lang, toggleLang, isAdmin }) {
+export default function Layout({ user, stats, onLogout, children, lang, toggleLang, isAdmin, theme, toggleTheme }) {
   const [open, setOpen] = useState(false);
-  const accuracy = stats ? stats.accuracy : 0;
   const completed = stats ? stats.completed : 0;
-  const displayName = user.name || user.username || (lang === "ar" ? "متعلّم" : "Learner");
+  const accuracy = stats ? stats.accuracy : 0;
+  const displayName = user.name || user.username || "Learner";
 
   const links = [
-    { href: "#/", label: t(lang, "navHome"), icon: "🏠" },
+    { href: "#/", label: t(lang, "navDash"), icon: "🏠" },
     { href: "#/lessons", label: t(lang, "navLessons"), icon: "📚" },
-    { href: "#/exam", label: lang === "ar" ? "الامتحان العملي" : "Practical Exam", icon: "🏆" },
+    { href: "#/chapters", label: lang === "ar" ? "الشباتر" : "Chapters", icon: "🗂️" },
+    { href: "#/games", label: lang === "ar" ? "الألعاب التفاعلية" : "Interactive Games", icon: "🎮" },
+    { href: "#/terminal", label: lang === "ar" ? "التريمنال" : "Terminal Lab", icon: "⌨️" },
+    { href: "#/simulator", label: lang === "ar" ? "المحاكي" : "Simulator", icon: "🧪" },
+    { href: "#/exam", label: t(lang, "navExam"), icon: "🏆" },
     { href: "#/progress", label: t(lang, "navProgress"), icon: "📈" },
   ];
-  if (isAdmin) {
-    links.push({ href: "#/admin", label: lang === "ar" ? "لوحة السرية" : "Admin Panel", icon: "🔒" });
-  }
+  if (isAdmin) links.push({ href: "#/admin", label: t(lang, "navAdmin"), icon: "🔒" });
+
+  const active = (href) => window.location.hash === href || (href !== "#/" && window.location.hash.startsWith(href));
 
   return (
-    <div className="app-shell">
+    <div className="app">
       <aside className={`sidebar ${open ? "open" : ""}`}>
-        <div className="brand">
-          <span className="brand-emoji">🧠</span>
-          <div className="brand-stack">
-            <span className="brand-text">elghashim</span>
-            <small className="brand-sub">{lang === "ar" ? "المنشئ • يرحّب بك" : "Creator • welcomes you"}</small>
+        <div className="sidebar-brand">
+          <div className="brand-dot">E</div>
+          <div>
+            <div className="brand-title">elghashim</div>
+            <div className="brand-sub">{lang === "ar" ? "منصة تعلّم الآلة" : "ML Learning Platform"}</div>
           </div>
         </div>
-        <nav>
+        <nav className="side-nav">
           {links.map((l) => (
-            <a key={l.href} href={l.href} className="nav-link" onClick={() => setOpen(false)}>
-              <span>{l.icon}</span> {l.label}
+            <a key={l.href} href={l.href} className={`nav-item ${active(l.href) ? "active" : ""}`} onClick={() => setOpen(false)}>
+              <span className="nav-icon">{l.icon}</span> <span>{l.label}</span>
             </a>
           ))}
         </nav>
-        <div className="sidebar-stats">
-          <div className="mini-stat">
-            <span>✅ {t(lang, "completed")}</span>
-            <b>{completed}</b>
+        <div className="sidebar-footer">
+          <button className="logout-btn" onClick={toggleTheme}>{theme === "dark" ? (lang === "ar" ? "☀️ الوضع الفاتح" : "☀️ Light Mode") : (lang === "ar" ? "🌙 الوضع الليلي" : "🌙 Dark Mode")}</button>
+          <div className="user-chip">
+            <div className="user-avatar">{displayName.charAt(0).toUpperCase()}</div>
+            <div className="user-meta"><b>{displayName}</b><small>✅ {completed} · 🎯 {accuracy}%</small></div>
           </div>
-          <div className="mini-stat">
-            <span>🎯 {t(lang, "accuracy")}</span>
-            <b>{accuracy}%</b>
-          </div>
-        </div>
-        <div className="sidebar-user">
-          <div className="avatar avatar-fallback">{displayName.charAt(0)}</div>
-          <div className="user-meta">
-            <b>{displayName} 🙂</b>
-            <small>@{user.username || user.email}</small>
-          </div>
-          <button className="logout-btn" onClick={onLogout} title={lang === "ar" ? "خروج" : "Logout"}>
-            ⎋
-          </button>
+          <button className="logout-btn" onClick={onLogout}>{t(lang, "logout")}</button>
+          <a className="social-link" href="https://www.instagram.com/elghashim" target="_blank" rel="noreferrer">📷 Instagram @elghashim</a>
         </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
           <button className="menu-btn" onClick={() => setOpen(!open)}>☰</button>
-          <div className="topbar-title">{lang === "ar" ? "elghashim • تعلّم الآلة" : "elghashim • Machine Learning"}</div>
-          <button className="lang-toggle topbar-lang" onClick={toggleLang}>
-            {lang === "ar" ? "EN" : "ع"}
-          </button>
+          <div className="topbar-title">ML Learn — elghashim</div>
+          <button className="lang-toggle topbar-lang" onClick={toggleLang}>{lang === "ar" ? "EN" : "ع"}</button>
         </header>
         <main className="content">{children}</main>
       </div>

@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { t } from "../i18n.js";
 
-export default function Login({ onLogin, googleUrl, api, notify, lang, toggleLang }) {
+export default function Login({ onLogin, api, lang, toggleLang }) {
   const [mode, setMode] = useState("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -14,11 +14,8 @@ export default function Login({ onLogin, googleUrl, api, notify, lang, toggleLan
     setBusy(true);
     setErr(null);
     try {
-      if (mode === "register") {
-        await api.register(username, password, name);
-      } else {
-        await api.login(username, password);
-      }
+      if (mode === "register") await api.register(username, password, name);
+      else await api.login(username, password);
       await onLogin();
     } catch (ex) {
       setErr(ex.message);
@@ -28,66 +25,84 @@ export default function Login({ onLogin, googleUrl, api, notify, lang, toggleLan
   };
 
   return (
-    <div className="login-screen">
-      <button className="lang-toggle" onClick={toggleLang}>
+    <div className="login-shell">
+      <div className="login-bg-orb orb-a" />
+      <div className="login-bg-orb orb-b" />
+      <div className="login-bg-orb orb-c" />
+      <button className="lang-toggle login-lang" onClick={toggleLang}>
         {lang === "ar" ? "EN" : "ع"}
       </button>
-      <div className="login-card">
-        <div className="login-logo">🧠 ML Learn</div>
-        <h1>{t(lang, "loginTitle")}</h1>
-        <p className="login-sub">{t(lang, "loginSub")}</p>
 
-        <div className="tabs">
-          <button
-            className={mode === "login" ? "tab active" : "tab"}
-            onClick={() => { setMode("login"); setErr(null); }}
-          >
-            {t(lang, "tabLogin")}
-          </button>
-          <button
-            className={mode === "register" ? "tab active" : "tab"}
-            onClick={() => { setMode("register"); setErr(null); }}
-          >
-            {t(lang, "tabRegister")}
-          </button>
-        </div>
+      <div className="login-layout">
+        <section className="login-hero-panel">
+          <div className="brand-mark">
+            <div className="brand-icon">ML</div>
+            <div>
+              <div className="brand-name">ML Learn</div>
+              <div className="brand-tag">{t(lang, "tagline")}</div>
+            </div>
+          </div>
+          <h1 className="hero-big">{t(lang, "loginHero")}</h1>
+          <p className="hero-lead">{t(lang, "loginHeroSub")}</p>
 
-        <form onSubmit={submit} className="demo-form">
-          {mode === "register" && (
-            <input
-              type="text"
-              placeholder={t(lang, "phName")}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-          <input
-            type="text"
-            placeholder={t(lang, "phUser")}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-          />
-          <input
-            type="password"
-            placeholder={t(lang, "phPass")}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === "register" ? "new-password" : "current-password"}
-          />
-          {err && <div className="form-error">{err}</div>}
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? "..." : mode === "register" ? t(lang, "btnRegister") : t(lang, "btnLogin")}
-          </button>
-        </form>
+          <div className="hero-pills">
+            <span className="pill pill-cyan">14 {lang === "ar" ? "درساً" : "Lessons"}</span>
+            <span className="pill pill-pink">210+ {lang === "ar" ? "سؤال" : "Questions"}</span>
+            <span className="pill pill-amber">{lang === "ar" ? "اختبارات عملية" : "Practical Exams"}</span>
+          </div>
 
-        <div className="divider"><span>{t(lang, "or")}</span></div>
+          <div className="creator-card">
+            <div className="creator-avatar">E</div>
+            <div className="creator-meta">
+              <span className="creator-label">{t(lang, "createdBy")}</span>
+              <strong className="creator-name">{t(lang, "creator")}</strong>
+              <span className="creator-role">{t(lang, "creatorRole")}</span>
+            </div>
+            <div className="creator-badge">★</div>
+          </div>
+        </section>
 
-        <a className="btn btn-google" href={googleUrl}>
-          <span className="g-icon">G</span> {t(lang, "google")}
-        </a>
+        <section className="login-card-wrap">
+          <div className="login-card login-card-pro">
+            <div className="login-card-head">
+              <div className="login-mini-logo">elghashim</div>
+              <h2>{t(lang, "loginTitle")}</h2>
+              <p className="login-sub">{t(lang, "loginSub")}</p>
+            </div>
 
-        <p className="login-note">{t(lang, "loginNote")}</p>
+            <div className="tabs tabs-pro">
+              <button className={mode === "login" ? "tab active" : "tab"} onClick={() => { setMode("login"); setErr(null); }}>
+                {t(lang, "tabLogin")}
+              </button>
+              <button className={mode === "register" ? "tab active" : "tab"} onClick={() => { setMode("register"); setErr(null); }}>
+                {t(lang, "tabRegister")}
+              </button>
+            </div>
+
+            <form onSubmit={submit} className="demo-form demo-form-pro">
+              {mode === "register" && (
+                <label className="field">
+                  <span>{t(lang, "phName")}</span>
+                  <input type="text" placeholder={t(lang, "phName")} value={name} onChange={(e) => setName(e.target.value)} />
+                </label>
+              )}
+              <label className="field">
+                <span>{t(lang, "phUser")}</span>
+                <input type="text" placeholder={t(lang, "phUser")} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required minLength={3} />
+              </label>
+              <label className="field">
+                <span>{t(lang, "phPass")}</span>
+                <input type="password" placeholder={t(lang, "phPass")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={4} />
+              </label>
+              {err && <div className="form-error">{err}</div>}
+              <button className="btn btn-primary btn-block" disabled={busy}>
+                {busy ? "..." : mode === "register" ? t(lang, "btnRegister") : t(lang, "btnLogin")}
+              </button>
+            </form>
+
+            <p className="login-note">{t(lang, "loginNote")}</p>
+          </div>
+        </section>
       </div>
     </div>
   );

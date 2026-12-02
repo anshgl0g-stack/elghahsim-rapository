@@ -30,6 +30,7 @@ async function request(path, options = {}) {
 
 export const api = {
   me: () => request("/api/me"),
+  achievements: () => request("/api/achievements"),
   categories: () => request("/api/categories"),
   lessons: () => request("/api/lessons"),
   lesson: (id) => request(`/api/lessons/${id}`),
@@ -38,20 +39,20 @@ export const api = {
   progress: () => request("/api/progress"),
   saveProgress: (id, data) =>
     request(`/api/progress/${id}`, { method: "POST", body: JSON.stringify(data) }),
-  submitQuiz: (id, answers) =>
+  submitQuiz: (id, answers, meta = {}) =>
     request(`/api/quiz/${id}/submit`, {
       method: "POST",
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ answers, ...meta }),
     }),
   bookmarks: () => request("/api/bookmarks"),
   toggleBookmark: (id) =>
     request(`/api/bookmarks/${id}`, { method: "POST" }),
   stats: () => request("/api/stats"),
   exam: (count) => request(`/api/exam${count ? `?count=${count}` : ""}`),
-  submitExam: (answers) =>
+  submitExam: (answers, meta = {}) =>
     request("/api/exam/submit", {
       method: "POST",
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ answers, ...meta }),
     }),
   adminUsers: () => request("/api/admin/users"),
   adminLogs: (limit) => request(`/api/admin/logs${limit ? `?limit=${limit}` : ""}`),
@@ -64,7 +65,7 @@ export const api = {
   login: (username, password) =>
     request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password },
+      ),
     }),
-  googleUrl: () => `${API}/api/auth/google`,
 };
