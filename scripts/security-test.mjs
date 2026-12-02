@@ -70,5 +70,23 @@ let ph = 0;
 for (const f of srcFiles) if (/قريباً|Coming Soon|coming soon/i.test(read(f))) { bad(`${path.basename(f)} has placeholder`); ph++; }
 if (!ph) ok("no coming-soon placeholders");
 
+console.log("== 9) Account + registration hardening ==");
+const dbSrc = read(path.join(root, "server", "db.js"));
+if (/countUsersByRegIp/.test(dbSrc) && /reg_ip/.test(dbSrc)) ok("one-account-per-IP enforced (reg_ip)");
+else bad("reg_ip / countUsersByRegIp missing");
+if (/last_profile_change/.test(dbSrc) && /60/.test(dbSrc)) ok("2-month profile change cooldown");
+else bad("profile change cooldown missing");
+if (/app\.post\("\/api\/account\/update",\s*requireAuth/.test(idx)) ok("/api/account/update protected");
+else bad("/api/account/update not protected");
+if (/SimulatorPage/.test(idx)) bad("simulator still referenced");
+else ok("simulator removed");
+
+console.log("== 10) CORS + IP spoofing ==");
+if (/origin:\s*isProd\s*\?\s*true/.test(idx)) bad("CORS reflects any origin with credentials");
+else ok("CORS does not reflect arbitrary origins");
+const ipFn = (idx.match(/function getClientIp[\s\S]*?\n}/) || [""])[0];
+if (/headers\[\s*["']x-forwarded-for/i.test(ipFn)) bad("getClientIp reads raw X-Forwarded-For header");
+else ok("client IP is proxy-aware (not raw XFF header)");
+
 console.log(`\nRESULT: ${fail === 0 ? "ALL PASS" : fail + " FAILURE(S)"}`);
 process.exit(fail === 0 ? 0 : 1);

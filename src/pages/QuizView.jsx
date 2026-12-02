@@ -10,17 +10,39 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
   const [loading, setLoading] = useState(false);
   const [startedAt, setStartedAt] = useState(null);
   const [pickCount, setPickCount] = useState(initialCount || null);
+  const [hearts, setHearts] = useState(10);
+  const [refillAt, setRefillAt] = useState(null);
+  const [now, setNow] = useState(Date.now());
 
   const count = pickCount;
 
   useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    api.hearts().then((h) => { setHearts(h.hearts ?? 10); setRefillAt(h.refillAt || null); }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (!count) return;
-    setLoading(true);
-    api.quiz(lessonId, count)
-      .then((d) => { setQuestions(d.quiz || []); setCurrent(0); setAnswers({}); setResult(null); setStartedAt(Date.now()); })
-      .catch((e) => notify(e.message))
-      .finally(() => setLoading(false));
+    api.hearts().then((h) => {
+      setHearts(h.hearts ?? 10); setRefillAt(h.refillAt || null);
+      if ((h.hearts ?? 10) <= 0) { setQuestions([]); return; }
+      setLoading(true);
+      api.quiz(lessonId, count)
+        .then((d) => { setQuestions(d.quiz || []); setCurrent(0); setAnswers({}); setResult(null); setStartedAt(Date.now()); })
+        .catch((e) => notify(e.message))
+        .finally(() => setLoading(false));
+    }).catch(() => {});
   }, [lessonId, count, lang]);
+
+  const locked = hearts <= 0;
+  const remainMs = refillAt ? new Date(refillAt).getTime() - now : 0;
+  const remainH = Math.max(0, Math.floor(remainMs / 3600000));
+  const remainM = Math.max(0, Math.floor((remainMs % 3600000) / 60000));
+  const remainS = Math.max(0, Math.floor((remainMs % 60000) / 1000));
 
   if (!count) {
     const options = [2, 3, 5, 10, 15];
@@ -43,6 +65,17 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
   }
 
   if (loading || !questions) return <div className="loading-screen"><div className="spinner" /><p>...</p></div>;
+  if (locked) {
+    return (
+      <div className="quiz-wrap">
+        <div className="lock-box">
+          <div style={{fontSize:"2.5rem"}}>❤️</div>
+          <p>{lang === "ar" ? "نفدت القلوب! انتظر إعادة التعبئة" : "Out of hearts! Wait for refill"}</p>
+          <b>{remainH}:{String(remainM).padStart(2,"0")}:{String(remainS).padStart(2,"0")}</b>
+        </div>
+      </div>
+    );
+  }
   if (!questions.length) return <div className="empty">No quiz</div>;
 
   if (result) {
@@ -108,6 +141,7 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
       const durationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : 0;
       const res = await api.submitQuiz(lessonId, answers, { durationSec, mode: count === 2 ? "quick" : "quiz" });
       setResult(res);
+      if (res.hearts) { setHearts(res.hearts.hearts ?? 0); setRefillAt(res.hearts.refillAt || null); }
       onStats && onStats();
       if (res.passed) notify(t(lang, "passed"));
     } catch (e) { notify(e.message); }

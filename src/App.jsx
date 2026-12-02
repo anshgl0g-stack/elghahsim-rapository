@@ -12,7 +12,8 @@ import AdminPage from "./pages/AdminPage.jsx";
 import ChaptersPage from "./pages/ChaptersPage.jsx";
 import GamesPage from "./pages/GamesPage.jsx";
 import TerminalLab from "./pages/TerminalLab.jsx";
-import SimulatorPage from "./pages/SimulatorPage.jsx";
+import AccountPage from "./pages/AccountPage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || "#/");
@@ -55,7 +56,12 @@ export default function App() {
   const handleLogout = async () => { await api.logout(); setUser(null); setStats(null); setProgress([]); window.location.hash = "#/"; };
 
   if (loading) return <div className="loading-screen"><div className="spinner" /><p>...</p></div>;
-  if (!user) return <Login onLogin={() => refresh()} api={api} lang={lang} toggleLang={toggleLang} />;
+  if (!user) {
+    if (hash.startsWith("#/register")) {
+      return <RegisterPage onDone={() => { window.location.hash = "#/"; refresh(); }} api={api} lang={lang} toggleLang={toggleLang} />;
+    }
+    return <Login onLogin={() => refresh()} api={api} lang={lang} toggleLang={toggleLang} />;
+  }
 
   const isAdmin = user?.username === "elghashim" || user?.role === "admin";
 
@@ -75,7 +81,7 @@ export default function App() {
   } else if (hash.startsWith("#/chapters")) page = <ChaptersPage lessons={lessons} progress={progress} lang={lang} unlockedSet={unlockedSet} />;
   else if (hash.startsWith("#/games")) page = <GamesPage lang={lang} progress={progress} api={api} notify={notify} />;
   else if (hash.startsWith("#/terminal")) page = <TerminalLab lang={lang} />;
-  else if (hash.startsWith("#/simulator")) page = <SimulatorPage lang={lang} />;
+  else if (hash.startsWith("#/account")) page = <AccountPage user={user} api={api} lang={lang} onLogout={handleLogout} onSaved={() => refresh(true)} notify={notify} />;
   else if (hash.startsWith("#/progress")) page = <ProgressPage stats={stats} progress={progress} lang={lang} />;
   else if (hash.startsWith("#/exam")) page = <ExamPage api={api} notify={notify} lang={lang} onStats={() => refresh(true)} />;
   else if (hash.startsWith("#/admin")) page = isAdmin ? <AdminPage api={api} lang={lang} user={user} /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;

@@ -26,6 +26,11 @@ import {
   getAchievements,
   evaluateMathaber,
   awardAchievement,
+  countUsersByRegIp,
+  updateAccount,
+  getHearts,
+  consumeHearts,
+  touchStreak,
 } from "./db.js";
 import {
   lessons,
@@ -66,7 +71,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 app.use(cors({
-  origin: isProd ? true : "http://localhost:5173",
+  origin: isProd ? false : "http://localhost:5173",
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
@@ -118,10 +123,9 @@ app.use((req, res, next) => {
 
 // ---------- visitor/IP logger ----------
 function getClientIp(req) {
-  const xf = req.headers["x-forwarded-for"];
-  if (typeof xf === "string" && xf.length) return xf.split(",")[0].trim();
-  if (Array.isArray(xf) && xf.length) return String(xf[0]).split(",")[0].trim();
-  return req.ip || req.socket?.remoteAddress || null;
+  // Use Express proxy-aware IP (trust proxy = 1). Do NOT trust raw X-Forwarded-For[0] (spoofable).
+  const ip = req.ip || req.socket?.remoteAddress || null;
+  return ip ? String(ip).replace(/^::ffff:/, "") : null;
 }
 
 app.use((req, res, next) => {
@@ -217,7 +221,10 @@ function setupRoutes() {
   const handleRegister = async (req, res) => {
     try {
       const { username, password, name } = req.body || {};
-      const user = await createLocalUser({ username, password, name });
+      const ip = getClientIp(req);
+      const existing = await countUsersByRegIp(ip);
+      if (existing > 0) return res.status(409).json({ error: "لا يُسمح بإنشاء أكثر من حساب لكل جهاز" });
+      const user = await createLocalUser({ username, password, name, regIp: ip });
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });
         req.session.userId = user.id;
@@ -256,8 +263,25 @@ function setupRoutes() {
 
   app.get("/api/me", async (req, res) => {
     if (!req.user) return res.json({ user: null });
-    const stats = await getUserStats(req.user.id);
-    res.json({ user: safeUser(req.user), stats });
+    const [stats, h, u] = await Promise.all([
+      getUserStats(req.user.id),
+      getHearts(req.user.id),
+      findUserById(req.user.id),
+    ]);
+    res.json({
+      user: safeUser(req.user),
+      stats: { ...stats, hearts: h.hearts, refillAt: h.refillAt, streak: u.streak_count || 0, lastStudy: u.last_study_date || null, unlimited: !!h.unlimited },
+    });
+  });
+
+  app.get("/api/hearts", requireAuth, async (req, res) => {
+    res.json(await getHearts(req.user.id));
+  });
+
+  app.post("/api/account/update", requireAuth, async (req, res) => {
+    const r = await updateAccount(req.user.id, req.body || {});
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json({ ok: true, user: safeUser(r.user) });
   });
 
   // Content
@@ -321,7 +345,10 @@ function setupRoutes() {
   app.post("/api/progress/:lessonId", requireAuth, async (req, res) => {
     const lesson = getLesson(req.params.lessonId);
     if (!lesson) return res.status(404).json({ error: "Lesson not found" });
-    res.json({ progress: await saveProgress(req.user.id, req.params.lessonId, req.body || {}) });
+    const body = req.body || {};
+    const progress = await saveProgress(req.user.id, req.params.lessonId, body);
+    if (body.status === "completed") await touchStreak(req.user.id);
+    res.json({ progress });
   });
 
   app.post("/api/quiz/:lessonId/submit", requireAuth, async (req, res) => {
@@ -355,8 +382,10 @@ function setupRoutes() {
     if (passed) {
       const a = await evaluateMathaber(req.user.id);
       if (a) newAchievements.push(a);
+      await touchStreak(req.user.id);
     }
-    res.json({ score, total, passed, review, newAchievements });
+    const hearts = await consumeHearts(req.user.id, total - score);
+    res.json({ score, total, passed, review, newAchievements, hearts });
   });
 
   // Exam

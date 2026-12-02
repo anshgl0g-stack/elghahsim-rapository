@@ -96,6 +96,12 @@ export async function initDb() {
     await ensureColumn(client, "users", "username", "TEXT");
     await ensureColumn(client, "users", "password_hash", "TEXT");
     await ensureColumn(client, "users", "role", "TEXT DEFAULT 'user'");
+    await ensureColumn(client, "users", "last_profile_change", "TIMESTAMPTZ");
+    await ensureColumn(client, "users", "reg_ip", "TEXT");
+    await ensureColumn(client, "users", "hearts", "INTEGER DEFAULT 10");
+    await ensureColumn(client, "users", "hearts_refill_at", "TIMESTAMPTZ");
+    await ensureColumn(client, "users", "streak_count", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "users", "last_study_date", "DATE");
     await ensureColumn(client, "progress", "completed_at", "TIMESTAMPTZ");
     await ensureColumn(client, "progress", "completion_duration_sec", "INTEGER DEFAULT 0");
     await ensureColumn(client, "quiz_attempts", "duration_sec", "INTEGER DEFAULT 0");
@@ -142,21 +148,57 @@ function row(r) { return r.rows[0] || null; }
 function rows(r) { return r.rows; }
 
 // ---------- users ----------
-export async function createLocalUser({ username, password, name }) {
+export async function createLocalUser({ username, password, name, regIp }) {
   const uname = String(username || "").trim().toLowerCase();
   if (!uname || uname.length < 3)
     throw new Error("اسم المستخدم يجب أن يكون 3 أحرف على الأقل");
-  if (!password || password.length < 4)
-    throw new Error("كلمة المرور يجب أن تكون 4 أحرف على الأقل");
+  if (!password || password.length < 8)
+    throw new Error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
   const exists = await pool.query("SELECT id FROM users WHERE username = $1", [uname]);
   if (exists.rowCount > 0) throw new Error("اسم المستخدم موجود بالفعل");
   const role = uname === "elghashim" ? "admin" : "user";
   const ins = await pool.query(
-    `INSERT INTO users (username, password_hash, name, email, provider, role)
-     VALUES ($1, $2, $3, $4, 'local', $5) RETURNING *`,
-    [uname, hashPassword(password), name || uname, `${uname}@local.dev`, role]
+    `INSERT INTO users (username, password_hash, name, email, provider, role, reg_ip)
+     VALUES ($1, $2, $3, $4, 'local', $5, $6) RETURNING *`,
+    [uname, hashPassword(password), name || uname, `${uname}@local.dev`, role, regIp || null]
   );
   return row(ins);
+}
+
+export async function countUsersByRegIp(ip) {
+  if (!ip) return 0;
+  const r = await pool.query("SELECT COUNT(*)::int AS c FROM users WHERE reg_ip = $1", [ip]);
+  return r.rows[0].c;
+}
+
+export async function updateAccount(userId, { username, name, password, currentPassword } = {}) {
+  const cur = await findUserById(userId);
+  if (!cur) return { error: "المستخدم غير موجود" };
+  if (cur.last_profile_change) {
+    const days = (Date.now() - new Date(cur.last_profile_change).getTime()) / 86400000;
+    if (days < 60) return { error: `يمكنك تغيير بياناتك بعد ${Math.ceil(60 - days)} يوماً` };
+  }
+  const sets = [];
+  const vals = [];
+  let idx = 1;
+  if (username != null) {
+    const u = String(username).trim().toLowerCase();
+    if (u.length < 3) return { error: "اسم المستخدم قصير" };
+    const ex = await pool.query("SELECT id FROM users WHERE username = $1 AND id <> $2", [u, userId]);
+    if (ex.rowCount > 0) return { error: "اسم المستخدم موجود" };
+    sets.push("username = $" + idx++); vals.push(u);
+  }
+  if (name != null) { sets.push("name = $" + idx++); vals.push(String(name)); }
+  if (password != null && password !== "") {
+    if (!currentPassword || !verifyPassword(String(currentPassword), cur.password_hash)) return { error: "كلمة المرور الحالية غير صحيحة" };
+    if (String(password).length < 8) return { error: "كلمة المرور 8 أحرف على الأقل" };
+    sets.push("password_hash = $" + idx++); vals.push(hashPassword(String(password)));
+  }
+  if (!sets.length) return { error: "لا توجد تغييرات" };
+  sets.push("last_profile_change = $" + idx++); vals.push(new Date().toISOString());
+  vals.push(userId);
+  await pool.query("UPDATE users SET " + sets.join(", ") + " WHERE id = $" + idx, vals);
+  return { user: await findUserById(userId) };
 }
 
 export async function authenticateLocalUser({ username, password }) {
@@ -294,6 +336,42 @@ export async function getAchievements(userId) {
     "SELECT * FROM achievements WHERE user_id = $1 ORDER BY awarded_at DESC",
     [userId]
   ));
+}
+
+export async function getHearts(userId) {
+  let u = await findUserById(userId);
+  if (!u) return { hearts: 10, refillAt: null, unlimited: false };
+  const isAdmin = String(u.username || "").trim().toLowerCase() === "elghashim" || u.role === "admin";
+  if (isAdmin) return { hearts: 999, refillAt: null, unlimited: true };
+  if ((u.hearts ?? 10) <= 0 && u.hearts_refill_at && new Date() >= new Date(u.hearts_refill_at)) {
+    await pool.query("UPDATE users SET hearts = 10, hearts_refill_at = NULL WHERE id = $1", [userId]);
+    u = await findUserById(userId);
+  }
+  return { hearts: u.hearts ?? 10, refillAt: u.hearts_refill_at || null, unlimited: false };
+}
+
+export async function consumeHearts(userId, n = 1) {
+  const g = await getHearts(userId);
+  if (g.unlimited) return { hearts: 999, locked: false, refillAt: null, unlimited: true };
+  const u = await findUserById(userId);
+  const cur = u.hearts ?? 10;
+  if (cur <= 0) return { hearts: 0, locked: true, refillAt: u.hearts_refill_at || null, unlimited: false };
+  const nh = Math.max(0, cur - Math.max(1, n));
+  let refill = u.hearts_refill_at || null;
+  if (nh === 0 && !refill) refill = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+  await pool.query("UPDATE users SET hearts = $1, hearts_refill_at = $2 WHERE id = $3", [nh, refill, userId]);
+  return { hearts: nh, locked: nh === 0, refillAt: refill, unlimited: false };
+}
+
+export async function touchStreak(userId) {
+  const u = await findUserById(userId);
+  const today = new Date().toISOString().slice(0, 10);
+  const last = u.last_study_date ? new Date(u.last_study_date).toISOString().slice(0, 10) : null;
+  if (last === today) return u.streak_count || 0;
+  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const ns = last === yest ? (u.streak_count || 0) + 1 : 1;
+  await pool.query("UPDATE users SET streak_count = $1, last_study_date = $2 WHERE id = $3", [ns, today, userId]);
+  return ns;
 }
 
 export async function awardAchievement(userId, key, title, meta = {}) {

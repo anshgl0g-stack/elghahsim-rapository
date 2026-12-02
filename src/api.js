@@ -48,6 +48,9 @@ export const api = {
   toggleBookmark: (id) =>
     request(`/api/bookmarks/${id}`, { method: "POST" }),
   stats: () => request("/api/stats"),
+  hearts: () => request("/api/hearts"),
+  updateAccount: (data) =>
+    request("/api/account/update", { method: "POST", body: JSON.stringify(data) }),
   practiceQuestion: (lessonId) =>
     request(`/api/practice/question${lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : ""}`),
   exam: (count) => request(`/api/exam${count ? `?count=${count}` : ""}`),

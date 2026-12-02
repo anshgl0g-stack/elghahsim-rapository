@@ -12,9 +12,9 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
     { href: "#/chapters", label: lang === "ar" ? "الشباتر" : "Chapters", icon: "🗂️" },
     { href: "#/games", label: lang === "ar" ? "الألعاب التفاعلية" : "Interactive Games", icon: "🎮" },
     { href: "#/terminal", label: lang === "ar" ? "التريمنال" : "Terminal Lab", icon: "⌨️" },
-    { href: "#/simulator", label: lang === "ar" ? "المحاكي" : "Simulator", icon: "🧪" },
     { href: "#/exam", label: t(lang, "navExam"), icon: "🏆" },
     { href: "#/progress", label: t(lang, "navProgress"), icon: "📈" },
+    { href: "#/account", label: lang === "ar" ? "حسابي" : "My Account", icon: "⚙️" },
   ];
   if (isAdmin) links.push({ href: "#/admin", label: t(lang, "navAdmin"), icon: "🔒" });
 
@@ -39,15 +39,17 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
         </nav>
         <div className="sidebar-footer">
           <button className="logout-btn" onClick={toggleTheme}>{theme === "dark" ? (lang === "ar" ? "☀️ الوضع الفاتح" : "☀️ Light Mode") : (lang === "ar" ? "🌙 الوضع الليلي" : "🌙 Dark Mode")}</button>
-          <div className="user-chip">
-            <div className="user-avatar">{displayName.charAt(0).toUpperCase()}</div>
-            <div className="user-meta"><b>{displayName}</b><small>✅ {completed} · 🎯 {accuracy}%</small></div>
-          </div>
           <button className="logout-btn" onClick={onLogout}>{t(lang, "logout")}</button>
           <div className="social-links">
             <a className="social-link" href="https://www.instagram.com/mohmed_m_bakr" target="_blank" rel="noreferrer">📷 Instagram</a>
             <a className="social-link" href="https://www.facebook.com/ELGHASHIM" target="_blank" rel="noreferrer">📘 Facebook</a>
             <a className="social-link" href="https://www.linkedin.com/in/elghashim-elmaftol" target="_blank" rel="noreferrer">💼 LinkedIn</a>
+            <a className="social-link" href="mailto:anshgl0g@gmail.com">✉️ anshgl0g@gmail.com</a>
+          </div>
+          <a className="account-link" href="#/account">⚙️ {lang === "ar" ? "حسابي" : "My Account"}</a>
+          <div className="user-chip">
+            <div className="user-avatar">{displayName.charAt(0).toUpperCase()}</div>
+            <div className="user-meta"><b>{displayName}</b><small>✅ {completed} · 🎯 {accuracy}%</small></div>
           </div>
         </div>
       </aside>
@@ -56,6 +58,10 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
         <header className="topbar">
           <button className="menu-btn" onClick={() => setOpen(!open)}>☰</button>
           <div className="topbar-title">ML Learn — elghashim</div>
+          <div className="topbar-badges">
+            <span className="hb hearts">❤️ {stats?.unlimited ? "∞" : (stats?.hearts ?? 10)}</span>
+            <span className="hb streak">🔥 {stats?.streak ?? 0}</span>
+          </div>
           <button className="lang-toggle topbar-lang" onClick={toggleLang}>{lang === "ar" ? "EN" : "ع"}</button>
         </header>
         <main className="content">{children}</main>
