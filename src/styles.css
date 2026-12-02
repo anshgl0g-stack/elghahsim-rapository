@@ -388,3 +388,31 @@ body { background:#000; color:#fff; }
 :root[data-theme="light"] .code-editor { background:#111; color:#f5f5f5; }
 :root[data-theme="light"] .option { background:#fff; }
 :root[data-theme="light"] .option:hover { background:#f7f7f7; }
+/* ===== EXPLICIT DARK TEXT INSIDE WHITE SURFACES (both themes) ===== */
+.stat-card b, .stat-card span,
+.cat-card h3, .cat-card p,
+.lesson-card h3, .lesson-card p, .lesson-meta,
+.continue-card h3, .continue-card p,
+.achievement-card h3, .achievement-card p,
+.content-section h2, .content-section p,
+.key-terms h2, .resources h2,
+.review-item b, .review-explain,
+.progress-summary, .summary-item b, .summary-item small,
+.pt-row, .pt-lesson,
+.quiz-start-card, .exam-hero, .exam-lengths, .exam-cta-inner,
+.quiz-card h2, .game-card h3, .game-card p, .sim-card h3, .sim-card p,
+.chapter-card h3, .chapter-card p, .chapter-lesson-link,
+.login-card-head h2, .login-sub, .field span, .login-note,
+.slider, .game-question, .kv div, .sim-output { color:#000 !important; }
+
+/* white sidebar buttons/active items -> dark text */
+.sidebar .nav-item.active,
+.sidebar .brand-dot,
+.sidebar .user-avatar,
+.sidebar .nav-item.active span { color:#000 !important; }
+
+/* dark mode: keep page/sidebar base readable */
+:root[data-theme="dark"] .stat-card span,
+:root[data-theme="dark"] .lesson-meta,
+:root[data-theme="dark"] .summary-item small,
+:root[data-theme="dark"] .pt-date { color:#333 !important; }

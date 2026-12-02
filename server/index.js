@@ -230,6 +230,7 @@ function setupRoutes() {
     res.json({
       lessons: lessons.map((l) => ({
         id: l.id, title: pick(l.title, lang), category: l.category,
+        chapterId: l.chapterId || null,
         difficulty: pick(l.difficulty, lang), duration: l.duration,
         summary: pick(l.summary, lang), questionCount: getQuiz(l.id).length,
       })),
