@@ -8,6 +8,7 @@ import cors from "cors";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
 
 import {
   initDb,
@@ -31,6 +32,7 @@ import {
   getHearts,
   consumeHearts,
   touchStreak,
+  upsertGithubUser,
 } from "./db.js";
 import {
   lessons,
@@ -110,7 +112,7 @@ app.use((req, res, next) => {
   // Keep /api/... and /auth/... as-is. If a Netlify redirect stripped prefix, restore best-effort.
   if (before.includes("/.netlify/functions/")) {
     if (!req.url.startsWith("/api/") && req.url !== "/api" && !req.url.startsWith("/auth/") && req.url !== "/auth") {
-      const authPaths = ["/register", "/login", "/logout", "/google", "/google/callback"];
+      const authPaths = ["/register", "/login", "/logout", "/github", "/github/callback"];
       if (authPaths.some(p => req.url === p || req.url.startsWith(p + "?"))) {
         req.url = "/api/auth" + req.url;
       } else {
@@ -257,6 +259,58 @@ function setupRoutes() {
     app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5 }), handleRegister);
     app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10 }), handleLogin);
     app.post(`${base}/logout`, handleLogout);
+    app.get(`${base}/github`, (req, res) => {
+      const clientId = process.env.GITHUB_CLIENT_ID;
+      if (!clientId) return res.status(500).json({ error: "GitHub OAuth not configured" });
+      const redirectUri = `${req.protocol}://${req.get("host")}/api/auth/github/callback`;
+      const scope = "read:user user:email";
+      const state = crypto.randomBytes(16).toString("hex");
+      req.session.githubOAuthState = state;
+      const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scope)}&state=${state}`;
+      res.redirect(githubAuthUrl);
+    });
+    app.get(`${base}/github/callback`, async (req, res) => {
+      const { code, state } = req.query;
+      if (state !== req.session.githubOAuthState) {
+        return res.status(400).json({ error: "Invalid OAuth state" });
+      }
+      const clientId = process.env.GITHUB_CLIENT_ID;
+      const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+      const redirectUri = `${req.protocol}://${req.get("host")}/api/auth/github/callback`;
+      try {
+        const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
+        });
+        const tokenData = await tokenRes.json();
+        if (tokenData.error) throw new Error(tokenData.error_description || "Token exchange failed");
+        const userRes = await fetch("https://api.github.com/user", {
+          headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/vnd.github+json" },
+        });
+        const githubUser = await userRes.json();
+        const emailRes = await fetch("https://api.github.com/user/emails", {
+          headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/vnd.github+json" },
+        });
+        const emails = await emailRes.json();
+        const primaryEmail = emails.find((e) => e.primary && e.verified) || emails[0];
+        const user = await upsertGithubUser({
+          githubId: String(githubUser.id),
+          email: primaryEmail?.email || `${githubUser.login}@github.local`,
+          name: githubUser.name || githubUser.login,
+          avatar: githubUser.avatar_url,
+        });
+        req.login(user, (err) => {
+          if (err) return res.status(500).json({ error: "login failed" });
+          req.session.userId = user.id;
+          logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "github_login" });
+          req.session.save(() => res.redirect("/"));
+        });
+      } catch (e) {
+        console.error("[github oauth]", e.message);
+        res.status(400).json({ error: e.message });
+      }
+    });
   }
 
   app.get("/api/me", async (req, res) => {

@@ -20,7 +20,7 @@ export async function initDb() {
     await client.query(`
       CREATE TABLE IF NOT EXISTS users (
         id            SERIAL PRIMARY KEY,
-        google_id     TEXT UNIQUE,
+        github_id     TEXT UNIQUE,
         username      TEXT UNIQUE,
         password_hash TEXT,
         email         TEXT UNIQUE,
@@ -210,8 +210,8 @@ export async function authenticateLocalUser({ username, password }) {
   return user;
 }
 
-export async function upsertGoogleUser({ googleId, email, name, avatar }) {
-  const existing = await pool.query("SELECT * FROM users WHERE google_id = $1", [googleId]);
+export async function upsertGithubUser({ githubId, email, name, avatar }) {
+  const existing = await pool.query("SELECT * FROM users WHERE github_id = $1", [githubId]);
   if (existing.rowCount > 0) {
     const id = existing.rows[0].id;
     await pool.query(
@@ -221,9 +221,9 @@ export async function upsertGoogleUser({ googleId, email, name, avatar }) {
     return row(await pool.query("SELECT * FROM users WHERE id = $1", [id]));
   }
   const ins = await pool.query(
-    `INSERT INTO users (google_id, email, name, avatar, provider)
-     VALUES ($1, $2, $3, $4, 'google') RETURNING *`,
-    [googleId, email, name, avatar]
+    `INSERT INTO users (github_id, email, name, avatar, provider)
+     VALUES ($1, $2, $3, $4, 'github') RETURNING *`,
+    [githubId, email, name, avatar]
   );
   return row(ins);
 }
