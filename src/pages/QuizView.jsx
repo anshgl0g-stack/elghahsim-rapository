@@ -135,11 +135,50 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
   const answeredCount = Object.keys(answers).length;
   const progressPct = (answeredCount / questions.length) * 100;
 
+  // Shuffle options for this question (memoized per question)
+  const [shuffledOptions, correctIndex] = React.useMemo(() => {
+    const originalOptions = q.options;
+    const correctIdx = q.answerIndex ?? 0;
+    const indices = originalOptions.map((_, i) => i);
+    // Fisher-Yates shuffle
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    const shuffled = indices.map(i => originalOptions[i]);
+    const newCorrectIndex = indices.indexOf(correctIdx);
+    return [shuffled, newCorrectIndex];
+  }, [q.options, q.answerIndex]);
+
+  // Store shuffled indices for answer mapping
+  const questionsWithShuffled = React.useMemo(() => {
+    return questions.map(qq => {
+      const originalOptions = qq.options;
+      const correctIdx = qq.answerIndex ?? 0;
+      const indices = originalOptions.map((_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      return { ...qq, _shuffledOptions: indices.map(i => originalOptions[i]), _shuffledIndices: indices, _correctIndex: indices.indexOf(correctIdx) };
+    });
+  }, [questions]);
+
   const submit = async () => {
     setLoading(true);
     try {
       const durationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : 0;
-      const res = await api.submitQuiz(lessonId, answers, { durationSec, mode: count === 2 ? "quick" : "quiz" });
+      // Map shuffled answers back to original indices
+      const originalAnswers = {};
+      Object.entries(answers).forEach(([qid, shuffledIdx]) => {
+        const qObj = questionsWithShuffled.find(qq => qq.id === qid);
+        if (qObj && qObj._shuffledIndices) {
+          originalAnswers[qid] = qObj._shuffledIndices[shuffledIdx];
+        } else {
+          originalAnswers[qid] = shuffledIdx;
+        }
+      });
+      const res = await api.submitQuiz(lessonId, originalAnswers, { durationSec, mode: count === 2 ? "quick" : "quiz" });
       setResult(res);
       if (res.hearts) { setHearts(res.hearts.hearts ?? 0); setRefillAt(res.hearts.refillAt || null); }
       onStats && onStats();
@@ -147,6 +186,8 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
     } catch (e) { notify(e.message); }
     finally { setLoading(false); }
   };
+
+  const currentQ = questionsWithShuffled[current];
 
   return (
     <div className="quiz-wrap">
@@ -158,8 +199,8 @@ export default function QuizView({ lessonId, api, lang, notify, onStats, count: 
         </div>
         <h2>{q.prompt}</h2>
         <div className="options">
-          {q.options.map((opt, idx) => (
-            <button key={idx} className={`option ${selected === idx ? "selected" : ""}`} onClick={() => setAnswers((a) => ({ ...a, [q.id]: idx }))}>
+          {currentQ._shuffledOptions.map((opt, idx) => (
+            <button key={idx} className={`option ${selected === idx ? "selected" : ""}`} onClick={() => setAnswers((a) => ({ ...a, [currentQ.id]: idx }))}>
               <span className="opt-letter">{String.fromCharCode(65 + idx)}</span>
               <span>{opt}</span>
             </button>

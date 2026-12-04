@@ -210,24 +210,6 @@ export async function authenticateLocalUser({ username, password }) {
   return user;
 }
 
-export async function upsertGithubUser({ githubId, email, name, avatar }) {
-  const existing = await pool.query("SELECT * FROM users WHERE github_id = $1", [githubId]);
-  if (existing.rowCount > 0) {
-    const id = existing.rows[0].id;
-    await pool.query(
-      "UPDATE users SET email = $1, name = $2, avatar = $3 WHERE id = $4",
-      [email, name, avatar, id]
-    );
-    return row(await pool.query("SELECT * FROM users WHERE id = $1", [id]));
-  }
-  const ins = await pool.query(
-    `INSERT INTO users (github_id, email, name, avatar, provider)
-     VALUES ($1, $2, $3, $4, 'github') RETURNING *`,
-    [githubId, email, name, avatar]
-  );
-  return row(ins);
-}
-
 export async function findUserById(id) {
   return row(await pool.query("SELECT * FROM users WHERE id = $1", [id]));
 }
