@@ -222,8 +222,6 @@ function setupRoutes() {
     try {
       const { username, password, name } = req.body || {};
       const ip = getClientIp(req);
-      const existing = await countUsersByRegIp(ip);
-      if (existing > 0) return res.status(409).json({ error: "لا يُسمح بإنشاء أكثر من حساب لكل جهاز" });
       const user = await createLocalUser({ username, password, name, regIp: ip });
       req.login(user, (err) => {
         if (err) return res.status(500).json({ error: "login failed" });

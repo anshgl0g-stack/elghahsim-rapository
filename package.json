@@ -10,7 +10,8 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "cross-env NODE_ENV=production node server/index.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint . --ext .js,.jsx --max-warnings 0"
   },
   "dependencies": {
     "@neon/config": "^1.14.13",
@@ -33,6 +34,9 @@
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "9.0.1",
     "cross-env": "7.0.3",
+    "eslint": "^9.0.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "vite": "^6.4.6"
   },
   "allowScripts": {

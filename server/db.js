@@ -166,9 +166,8 @@ export async function createLocalUser({ username, password, name, regIp }) {
 }
 
 export async function countUsersByRegIp(ip) {
-  if (!ip) return 0;
-  const r = await pool.query("SELECT COUNT(*)::int AS c FROM users WHERE reg_ip = $1", [ip]);
-  return r.rows[0].c;
+  // Disabled IP limit - allow multiple accounts per IP
+  return 0;
 }
 
 export async function updateAccount(userId, { username, name, password, currentPassword } = {}) {
