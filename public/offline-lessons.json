@@ -1,0 +1,65 @@
+{
+  "chapters": [
+    {
+      "id": 1,
+      "title": { "ar": "مقدمة في تعلم الآلة", "en": "Introduction to ML", "de": "Einführung in ML", "fr": "Introduction au ML", "tr": "ML Giriş" },
+      "sections": 4,
+      "lessons": [
+        { "id": 1, "order": 1, "title": { "ar": "ما هو تعلم الآلة؟", "en": "What is ML?" }, "sections": 5, "completed": false, "locked": false },
+        { "id": 2, "order": 2, "title": { "ar": "أنواع التعلم", "en": "Types of Learning" }, "sections": 5, "completed": false, "locked": true },
+        { "id": 3, "order": 3, "title": { "ar": "التعلم الخاضع للإشراف", "en": "Supervised Learning" }, "sections": 5, "completed": false, "locked": true },
+        { "id": 4, "order": 4, "title": { "ar": "التعلم غير الخاضع للإشراف", "en": "Unsupervised Learning" }, "sections": 5, "completed": false, "locked": true }
+      ]
+    },
+    {
+      "id": 2,
+      "title": { "ar": "أساسيات بايثون للـ ML", "en": "Python Basics for ML", "de": "Python Grundlagen für ML", "fr": "Python pour ML", "tr": "ML için Python Temelleri" },
+      "sections": 4,
+      "lessons": [
+        { "id": 5, "order": 1, "title": { "ar": "متغيرات وأنواع البيانات", "en": "Variables & Data Types" }, "sections": 5, "completed": false, "locked": true },
+        { "id": 6, "order": 2, "title": { "ar": "قوائم وقواميس", "en": "Lists & Dictionaries" }, "sections": 5, "completed": false, "locked": true },
+        { "id": 7, "order": 3, "title": { "ar": "NumPy أساسيات", "en": "NumPy Basics" }, "sections": 5, "completed": false, "locked": true },
+        { "id": 8, "order": 4, "title": { "ar": "Pandas معالجة البيانات", "en": "Pandas Data Processing" }, "sections": 5, "completed": false, "locked": true }
+      ]
+    }
+  ],
+  "lessons": {
+    "1": {
+      "id": 1,
+      "title": { "ar": "ما هو تعلم الآلة؟", "en": "What is ML?" },
+      "description": { "ar": "فهم مفهوم تعلم الآلة وأهميته", "en": "Understanding ML concept and importance" },
+      "sections": [
+        { "id": 1, "title": { "ar": "التعريف", "en": "Definition" }, "content": { "ar": "<p>تعلم الآلة هو فرع من الذكاء الاصطناعي يتيح للأنظمة التعلم من البيانات.</p>", "en": "<p>ML is a branch of AI that enables systems to learn from data.</p>" } },
+        { "id": 2, "title": { "ar": "التاريخ", "en": "History" }, "content": { "ar": "<p>بدأ في الخمسينيات مع آرثر صامويل...</p>", "en": "<p>Started in 1950s with Arthur Samuel...</p>" } },
+        { "id": 3, "title": { "ar": "التطبيقات", "en": "Applications" }, "content": { "ar": "<p>التوصيات، كشف الاحتيال، السيارات ذاتية القيادة...</p>", "en": "<p>Recommendations, fraud detection, self-driving cars...</p>" } },
+        { "id": 4, "title": { "ar": "المصطلحات", "en": "Terminology" }, "content": { "ar": "<p>نموذج، تدريب، اختبار، ميزات، تسميات...</p>", "en": "<p>Model, training, testing, features, labels...</p>" } },
+        { "id": 5, "title": { "ar": "الملخص", "en": "Summary" }, "content": { "ar": "<p>تعلم الآلة = بيانات + خوارزمية = نموذج</p>", "en": "<p>ML = Data + Algorithm = Model</p>" } }
+      ],
+      "completed": false,
+      "locked": false
+    },
+    "2": {
+      "id": 2,
+      "title": { "ar": "أنواع التعلم", "en": "Types of Learning" },
+      "description": { "ar": "التعلم الخاضع وغير الخاضع للإشراف والتعزيز", "en": "Supervised, unsupervised, reinforcement" },
+      "sections": [
+        { "id": 1, "title": { "ar": "التعلم الخاضع للإشراف", "en": "Supervised Learning" }, "content": { "ar": "<p>بيانات موسومة بالتصنيف الصحيح...</p>", "en": "<p>Labeled data with correct answers...</p>" } },
+        { "id": 2, "title": { "ar": "التصنيف", "en": "Classification" }, "content": { "ar": "<p>توقع فئات منفصلة...</p>", "en": "<p>Predicting discrete categories...</p>" } },
+        { "id": 3, "title": { "ar": "الانحدار", "en": "Regression" }, "content": { "ar": "<p>توقع قيم مستمرة...</p>", "en": "<p>Predicting continuous values...</p>" } },
+        { "id": 4, "title": { "ar": "التعلم غير الخاضع للإشراف", "en": "Unsupervised Learning" }, "content": { "ar": "<p>اكتشاف أنماط في بيانات غير موسومة...</p>", "en": "<p>Finding patterns in unlabeled data...</p>" } },
+        { "id": 5, "title": { "ar": "التعلم بالتعزيز", "en": "Reinforcement Learning" }, "content": { "ar": "<p>التعلم بالتجربة والخطأ مع مكافآت...</p>", "en": "<p>Learning by trial and error with rewards...</p>" } }
+      ],
+      "completed": false,
+      "locked": true
+    }
+  },
+  "quizzes": {
+    "1": [
+      { "id": 1, "text": { "ar": "ما هو تعلم الآلة؟", "en": "What is ML?" }, "options": [ { "id": "a", "text": { "ar": "برمجة صريحة", "en": "Explicit programming" } }, { "id": "b", "text": { "ar": "تعلم من البيانات", "en": "Learning from data" } }, { "id": "c", "text": { "ar": "قواعد ثابتة", "en": "Fixed rules" } } ], "correct_answer": "b", "explanation": { "ar": "تعلم الآلة يعتمد على تعلم الأنماط من البيانات", "en": "ML learns patterns from data" } },
+      { "id": 2, "text": { "ar": "من رائد تعلم الآلة؟", "en": "ML pioneer?" }, "options": [ { "id": "a", "text": { "ar": "آرثر صامويل", "en": "Arthur Samuel" } }, { "id": "b", "text": { "ar": "ألان تورينج", "en": "Alan Turing" } }, { "id": "c", "text": { "ar": "جون ماكارثي", "en": "John McCarthy" } } ], "correct_answer": "a", "explanation": { "ar": "صاغ مصطلح 'تعلم الآلة' 1959", "en": "Coined 'machine learning' in 1959" } }
+    ],
+    "2": [
+      { "id": 1, "text": { "ar": "التعلم الخاضع للإشراف يحتاج:", "en": "Supervised learning needs:" }, "options": [ { "id": "a", "text": { "ar": "بيانات غير موسومة", "en": "Unlabeled data" } }, { "id": "b", "text": { "ar": "بيانات موسومة", "en": "Labeled data" } }, { "id": "c", "text": { "ar": "لا بيانات", "en": "No data" } } ], "correct_answer": "b", "explanation": { "ar": "يتطلب أمثلة مع الإجابات الصحيحة", "en": "Requires examples with correct answers" } }
+    ]
+  }
+}
