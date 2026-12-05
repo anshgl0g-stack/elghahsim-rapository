@@ -95,15 +95,18 @@ function ChessGame({ lang, progress, api }) {
   const askQuestion = async () => {
     setLoadingQ(true);
     const local = LOCAL_QUESTIONS[Math.floor(Math.random() * LOCAL_QUESTIONS.length)];
-    const fallback = { id:"fb", prompt: local.prompt[lang] || local.prompt.en, options: local.options[lang] || local.options.en, answerIndex: local.answerIndex };
+    const fallback = { id: "fb", prompt: local.prompt[lang] || local.prompt.en, options: local.options[lang] || local.options.en };
     try {
       const lessonId = completedIds.length ? completedIds[Math.floor(Math.random() * completedIds.length)] : "";
       const timeout = new Promise((res) => setTimeout(() => res(null), 1500));
       const d = await Promise.race([api.practiceQuestion(lessonId).catch(() => null), timeout]);
       const qq = d && d.question;
       const opts = qq && (Array.isArray(qq.options) ? qq.options : (qq.options != null ? [qq.options] : []));
-      if (qq && opts.length > 0 && typeof qq.answerIndex === "number") setQ({ id: qq.id || "api", prompt: qq.prompt, options: opts, answerIndex: qq.answerIndex });
-      else setQ(fallback);
+      if (qq && opts.length > 0) {
+        setQ({ id: qq.id || "api", lessonId: lessonId || null, prompt: qq.prompt, options: opts });
+      } else {
+        setQ(fallback);
+      }
     } catch (e) { setQ(fallback); }
     finally { setLoadingQ(false); }
   };
@@ -133,10 +136,23 @@ function ChessGame({ lang, progress, api }) {
     } else if (p && p[0] === "w") { setSel([r,c]); setArmed(false); setStatus(""); askQuestion(); }
   };
 
-  const answer = (idx) => {
+  const answer = async (idx) => {
     if (!q) return;
-    if (idx === q.answerIndex) { setQ(null); setArmed(true); setStatus(lang==="ar"?"صحيح — اختر الآن مربعاً مضاءً للتحريك":"Correct — now pick a highlighted square"); }
-    else { setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"إجابة خاطئة — حاول مرة أخرى (الأسود ينتظر)":"Wrong answer — try again (black waits)"); }
+    if (q.id === "fb" || q.id === "api") {
+      const local = LOCAL_QUESTIONS.find((l) => l.prompt[lang] === q.prompt || l.prompt.en === q.prompt);
+      const correct = local && idx === local.answerIndex;
+      if (correct) { setQ(null); setArmed(true); setStatus(lang==="ar"?"صحيح — اختر الآن مربعاً مضاءً للتحريك":"Correct — now pick a highlighted square"); }
+      else { setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"إجابة خاطئة — حاول مرة أخرى (الأسود ينتظر)":"Wrong answer — try again (black waits)"); }
+      return;
+    }
+    try {
+      const res = await api.practiceCheck(q.lessonId, q.id, idx);
+      if (res.correct) { setQ(null); setArmed(true); setStatus(lang==="ar"?"صحيح — اختر الآن مربعاً مضاءً للتحريك":"Correct — now pick a highlighted square"); }
+      else { setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"إجابة خاطئة — حاول مرة أخرى (الأسود ينتظر)":"Wrong answer — try again (black waits)"); }
+    } catch (e) {
+      console.error(e);
+      setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"خطأ في التحقق — حاول مرة أخرى":"Check error — try again");
+    }
   };
 
   const reset = () => { setBd(START.map((r)=>[...r])); setSel(null); setTurn("w"); setQ(null); setStatus(""); setArmed(false); };

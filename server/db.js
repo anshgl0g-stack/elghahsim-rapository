@@ -13,6 +13,31 @@ export const pool = new Pool({ connectionString });
 
 let initialized = false;
 
+export class AuthError extends Error {}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString("hex"));
+const RESERVED_USERNAMES = new Set(["elghashim", "admin", "root", "support", "moderator"]);
+
+function verifyPassword(password, stored) {
+  if (!stored) return false;
+  const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(password, salt, 64).toString("hex");
+  const a = Buffer.from(hash, "hex");
+  const b = Buffer.from(test, "hex");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function row(r) { return r.rows[0] || null; }
+function rows(r) { return r.rows; }
+
 export async function initDb() {
   if (initialized) return;
   const client = await pool.connect();
@@ -28,7 +53,8 @@ export async function initDb() {
         avatar        TEXT,
         provider      TEXT DEFAULT 'local',
         role          TEXT DEFAULT 'user',
-        created_at    TIMESTAMPTZ DEFAULT NOW()
+        created_at    TIMESTAMPTZ DEFAULT NOW(),
+        last_profile_change TIMESTAMPTZ
       );
 
       CREATE TABLE IF NOT EXISTS progress (
@@ -40,6 +66,8 @@ export async function initDb() {
         quiz_total    INTEGER DEFAULT 0,
         last_position INTEGER DEFAULT 0,
         updated_at    TIMESTAMPTZ DEFAULT NOW(),
+        completed_at  TIMESTAMPTZ,
+        completion_duration_sec INTEGER DEFAULT 0,
         UNIQUE(user_id, lesson_id)
       );
 
@@ -90,9 +118,15 @@ export async function initDb() {
         expire TIMESTAMP(6) NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_session_expire ON session (expire);
+
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        key TEXT PRIMARY KEY,
+        count INTEGER NOT NULL,
+        reset_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits (reset_at);
     `);
 
-    // migrations
     await ensureColumn(client, "users", "username", "TEXT");
     await ensureColumn(client, "users", "password_hash", "TEXT");
     await ensureColumn(client, "users", "role", "TEXT DEFAULT 'user'");
@@ -126,37 +160,15 @@ async function ensureColumn(client, table, column, def) {
   }
 }
 
-// ---------- password hashing (scrypt) ----------
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${hash}`;
-}
-
-function verifyPassword(password, stored) {
-  if (!stored) return false;
-  const [salt, hash] = stored.split(":");
-  if (!salt || !hash) return false;
-  const test = crypto.scryptSync(password, salt, 64).toString("hex");
-  const a = Buffer.from(hash, "hex");
-  const b = Buffer.from(test, "hex");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-function row(r) { return r.rows[0] || null; }
-function rows(r) { return r.rows; }
-
-// ---------- users ----------
 export async function createLocalUser({ username, password, name, regIp }) {
   const uname = String(username || "").trim().toLowerCase();
-  if (!uname || uname.length < 3)
-    throw new Error("اسم المستخدم يجب أن يكون 3 أحرف على الأقل");
+  if (!/^[a-z0-9_]{3,30}$/.test(uname)) throw new Error("اسم المستخدم: 3-30 حرفاً إنجليزياً صغيراً أو أرقام أو _");
+  if (RESERVED_USERNAMES.has(uname)) throw new Error("اسم المستخدم غير متاح");
   if (!password || password.length < 8)
     throw new Error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
   const exists = await pool.query("SELECT id FROM users WHERE username = $1", [uname]);
   if (exists.rowCount > 0) throw new Error("اسم المستخدم موجود بالفعل");
-  const role = uname === "elghashim" ? "admin" : "user";
+  const role = "user";
   const ins = await pool.query(
     `INSERT INTO users (username, password_hash, name, email, provider, role, reg_ip)
      VALUES ($1, $2, $3, $4, 'local', $5, $6) RETURNING *`,
@@ -166,35 +178,37 @@ export async function createLocalUser({ username, password, name, regIp }) {
 }
 
 export async function countUsersByRegIp(ip) {
-  // Disabled IP limit - allow multiple accounts per IP
   return 0;
 }
 
 export async function updateAccount(userId, { username, name, password, currentPassword } = {}) {
   const cur = await findUserById(userId);
   if (!cur) return { error: "المستخدم غير موجود" };
-  if (cur.last_profile_change) {
-    const days = (Date.now() - new Date(cur.last_profile_change).getTime()) / 86400000;
-    if (days < 60) return { error: `يمكنك تغيير بياناتك بعد ${Math.ceil(60 - days)} يوماً` };
-  }
-  const sets = [];
-  const vals = [];
-  let idx = 1;
+  const sets = []; const vals = []; let idx = 1;
   if (username != null) {
     const u = String(username).trim().toLowerCase();
-    if (u.length < 3) return { error: "اسم المستخدم قصير" };
+    if (!/^[a-z0-9_]{3,30}$/.test(u)) return { error: "اسم المستخدم غير صالح" };
+    if (RESERVED_USERNAMES.has(u)) return { error: "اسم المستخدم غير متاح" };
+    if (cur.last_profile_change) {
+      const days = (Date.now() - new Date(cur.last_profile_change).getTime()) / 86400000;
+      if (days < 60) return { error: `يمكنك تغيير اسم المستخدم بعد ${Math.ceil(60 - days)} يوماً` };
+    }
     const ex = await pool.query("SELECT id FROM users WHERE username = $1 AND id <> $2", [u, userId]);
     if (ex.rowCount > 0) return { error: "اسم المستخدم موجود" };
     sets.push("username = $" + idx++); vals.push(u);
+    sets.push("last_profile_change = $" + idx++); vals.push(new Date().toISOString());
   }
-  if (name != null) { sets.push("name = $" + idx++); vals.push(String(name)); }
+  if (name != null) {
+    const n = String(name).trim().slice(0, 60);
+    if (!n) return { error: "الاسم مطلوب" };
+    sets.push("name = $" + idx++); vals.push(n);
+  }
   if (password != null && password !== "") {
     if (!currentPassword || !verifyPassword(String(currentPassword), cur.password_hash)) return { error: "كلمة المرور الحالية غير صحيحة" };
     if (String(password).length < 8) return { error: "كلمة المرور 8 أحرف على الأقل" };
     sets.push("password_hash = $" + idx++); vals.push(hashPassword(String(password)));
   }
   if (!sets.length) return { error: "لا توجد تغييرات" };
-  sets.push("last_profile_change = $" + idx++); vals.push(new Date().toISOString());
   vals.push(userId);
   await pool.query("UPDATE users SET " + sets.join(", ") + " WHERE id = $" + idx, vals);
   return { user: await findUserById(userId) };
@@ -202,11 +216,9 @@ export async function updateAccount(userId, { username, name, password, currentP
 
 export async function authenticateLocalUser({ username, password }) {
   const uname = String(username || "").trim().toLowerCase();
-  const res = await pool.query("SELECT * FROM users WHERE username = $1", [uname]);
-  const user = row(res);
-  if (!user || !verifyPassword(password, user.password_hash)) {
-    throw new Error("اسم المستخدم أو كلمة المرور غير صحيحة");
-  }
+  const user = row(await pool.query("SELECT * FROM users WHERE username = $1", [uname]));
+  const ok = verifyPassword(String(password ?? ""), user?.password_hash || DUMMY_HASH);
+  if (!user || !ok) throw new AuthError("اسم المستخدم أو كلمة المرور غير صحيحة");
   return user;
 }
 
@@ -214,7 +226,6 @@ export async function findUserById(id) {
   return row(await pool.query("SELECT * FROM users WHERE id = $1", [id]));
 }
 
-// ---------- visitor logs ----------
 export async function logVisit({ userId, username, ip, userAgent, path: p, action }) {
   try {
     await pool.query(
@@ -247,7 +258,6 @@ export async function getAllUsers() {
   ));
 }
 
-// ---------- progress ----------
 export async function getUserProgress(userId) {
   return rows(await pool.query("SELECT * FROM progress WHERE user_id = $1", [userId]));
 }
@@ -280,7 +290,7 @@ export async function saveProgress(userId, lessonId, data) {
 
 export async function recordQuizAttempt(userId, lessonId, score, total, answers, meta = {}) {
   const durationSec = Math.max(0, Number(meta.durationSec || 0));
-  const mode = String(meta.mode || "quiz");
+  const mode = ["quiz", "practice", "exam"].includes(meta.mode) ? meta.mode : "quiz";
   await pool.query(
     "INSERT INTO quiz_attempts (user_id, lesson_id, score, total, answers, duration_sec, mode) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     [userId, lessonId, score, total, JSON.stringify(answers), durationSec, mode]
@@ -322,7 +332,7 @@ export async function getAchievements(userId) {
 export async function getHearts(userId) {
   let u = await findUserById(userId);
   if (!u) return { hearts: 10, refillAt: null, unlimited: false };
-  const isAdmin = String(u.username || "").trim().toLowerCase() === "elghashim" || u.role === "admin";
+  const isAdmin = u.role === "admin";
   if (isAdmin) return { hearts: 999, refillAt: null, unlimited: true };
   if ((u.hearts ?? 10) <= 0 && u.hearts_refill_at && new Date() >= new Date(u.hearts_refill_at)) {
     await pool.query("UPDATE users SET hearts = 10, hearts_refill_at = NULL WHERE id = $1", [userId]);

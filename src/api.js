@@ -53,6 +53,11 @@ export const api = {
     request("/api/account/update", { method: "POST", body: JSON.stringify(data) }),
   practiceQuestion: (lessonId) =>
     request(`/api/practice/question${lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : ""}`),
+  practiceCheck: (lessonId, questionId, selected) =>
+    request("/api/practice/check", {
+      method: "POST",
+      body: JSON.stringify({ lessonId, questionId, selected }),
+    }),
   exam: (count) => request(`/api/exam${count ? `?count=${count}` : ""}`),
   submitExam: (answers, meta = {}) =>
     request("/api/exam/submit", {

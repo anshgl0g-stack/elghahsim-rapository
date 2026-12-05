@@ -8,6 +8,7 @@ import cors from "cors";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
 
 import {
   initDb,
@@ -31,6 +32,7 @@ import {
   getHearts,
   consumeHearts,
   touchStreak,
+  AuthError,
 } from "./db.js";
 import {
   lessons,
@@ -41,6 +43,7 @@ import {
   totalLessons,
   totalQuestions,
 } from "./curriculum.js";
+import { rateLimit } from "./rateLimit.js";
 
 const currentDir = typeof __dirname !== "undefined"
   ? __dirname
@@ -69,6 +72,15 @@ app.use(helmet({
     },
   },
   crossOriginEmbedderPolicy: false,
+  hsts: {
+    maxAge: 63072000,
+    includeSubDomains: true,
+    preload: true,
+  },
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  noSniff: true,
+  frameguard: { action: "deny" },
+  xssFilter: false,
 }));
 app.use(cors({
   origin: isProd ? false : "http://localhost:5173",
@@ -76,60 +88,16 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
-// ---------- simple in-memory rate limiter (auth brute-force protection) ----------
-const rateBuckets = new Map();
-function rateLimit({ windowMs = 60_000, max = 10 } = {}) {
-  return (req, res, next) => {
-    const key = getClientIp(req) || req.ip || "unknown";
-    const now = Date.now();
-    let rec = rateBuckets.get(key);
-    if (!rec || now > rec.reset) {
-      rateBuckets.set(key, { count: 1, reset: now + windowMs });
-      return next();
-    }
-    rec.count += 1;
-    if (rec.count > max) {
-      res.setHeader("Retry-After", Math.ceil((rec.reset - now) / 1000));
-      return res.status(429).json({ error: "Too many attempts, please try again later" });
-    }
-    next();
-  };
-}
-setInterval(() => {
-  const now = Date.now();
-  for (const [k, v] of rateBuckets) if (now > v.reset) rateBuckets.delete(k);
-}, 120_000).unref?.();
+app.use(["/api", "/auth"], (req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+
 app.use(async (req, res, next) => { try { await ready; next(); } catch (e) { next(e); } });
 
-// Normalize paths for Netlify/Vercel serverless rewrites
-app.use((req, res, next) => {
-  const before = req.url;
-  // Strip Netlify function prefix
-  req.url = req.url.replace(/^\/\.netlify\/functions\/[^/?]+/, "") || "/";
-  if (!req.url.startsWith("/")) req.url = "/" + req.url;
-  // Keep /api/... and /auth/... as-is. If a Netlify redirect stripped prefix, restore best-effort.
-  if (before.includes("/.netlify/functions/")) {
-    if (!req.url.startsWith("/api/") && req.url !== "/api" && !req.url.startsWith("/auth/") && req.url !== "/auth") {
-      const authPaths = ["/register", "/login", "/logout", "/github", "/github/callback"];
-      if (authPaths.some(p => req.url === p || req.url.startsWith(p + "?"))) {
-        req.url = "/api/auth" + req.url;
-      } else {
-        req.url = "/api" + (req.url === "/" ? "" : req.url);
-      }
-    }
-  }
-  next();
-});
-
-// ---------- visitor/IP logger ----------
 function getClientIp(req) {
-  // Use Express proxy-aware IP (trust proxy = 1). Do NOT trust raw X-Forwarded-For[0] (spoofable).
   const ip = req.ip || req.socket?.remoteAddress || null;
   return ip ? String(ip).replace(/^::ffff:/, "") : null;
 }
 
 app.use((req, res, next) => {
-  // log meaningful requests; skip static/assets noise
   const p = req.path || req.url || "";
   if (p.startsWith("/api") || p.startsWith("/auth") || p.includes("/api/") || p.includes("/auth/")) {
     const user = req.user;
@@ -145,14 +113,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// ---------- sessions ----------
 let sessionReady;
 async function ensureSession() {
   if (!sessionReady) {
     sessionReady = initDb().then(() => {
+      const sessionSecret = process.env.SESSION_SECRET;
+      if (!sessionSecret && (isProd || isVercel)) {
+        throw new Error("FATAL: SESSION_SECRET must be set in production.");
+      }
+      const effectiveSecret = sessionSecret || crypto.randomBytes(32).toString("hex");
       app.use(session({
         store: createSessionStore(),
-        secret: process.env.SESSION_SECRET || "dev-secret-change-me",
+        secret: effectiveSecret,
         resave: false,
         saveUninitialized: false,
         cookie: {
@@ -188,14 +160,13 @@ function requireAuth(req, res, next) {
   next();
 }
 
-async function requireElghashimAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   try {
     const sessionUserId = req.session?.userId;
     if (!sessionUserId) return res.status(401).json({ error: "Not authenticated" });
     const dbUser = await findUserById(sessionUserId);
     if (!dbUser) return res.status(401).json({ error: "Not authenticated" });
-    const uname = String(dbUser.username || "").trim().toLowerCase();
-    if (uname !== "elghashim") return res.status(403).json({ error: "Forbidden" });
+    if (dbUser.role !== "admin") return res.status(403).json({ error: "Forbidden" });
     req.user = dbUser;
     next();
   } catch (e) {
@@ -216,8 +187,13 @@ function shuffle(arr) {
   return a;
 }
 
+function shuffleOptions(opts, lang) {
+  const options = pick(opts, lang);
+  const order = shuffle(options.map((_, i) => i));
+  return { options: order.map(i => options[i]), order };
+}
+
 function setupRoutes() {
-  // Auth
   const handleRegister = async (req, res) => {
     try {
       const { username, password, name } = req.body || {};
@@ -244,7 +220,11 @@ function setupRoutes() {
         logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "login" });
         req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
       });
-    } catch (e) { res.status(401).json({ error: e.message }); }
+    } catch (e) {
+      if (e instanceof AuthError) return res.status(401).json({ error: e.message });
+      console.error("[login]", e);
+      return res.status(500).json({ error: "Internal server error" });
+    }
   };
   const handleLogout = (req, res) => {
     req.logout((err) => {
@@ -254,8 +234,8 @@ function setupRoutes() {
   };
 
   for (const base of ["/auth", "/api/auth"]) {
-    app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5 }), handleRegister);
-    app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10 }), handleLogin);
+    app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5, prefix: "register" }), handleRegister);
+    app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10, prefix: "login" }), handleLogin);
     app.post(`${base}/logout`, handleLogout);
   }
 
@@ -282,7 +262,6 @@ function setupRoutes() {
     res.json({ ok: true, user: safeUser(r.user) });
   });
 
-  // Content
   app.get("/api/categories", (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "ar";
     res.json({
@@ -322,20 +301,29 @@ function setupRoutes() {
     });
   });
 
-  app.get("/api/lessons/:id/quiz", (req, res) => {
+  app.get("/api/lessons/:id/quiz", requireAuth, (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "ar";
     const quiz = getQuiz(req.params.id);
     if (!quiz.length) return res.status(404).json({ error: "No quiz for this lesson" });
     const requested = parseInt(req.query.count, 10);
     const count = [3, 5, 10, 15].includes(requested) ? Math.min(requested, quiz.length) : quiz.length;
     const picked = shuffle(quiz).slice(0, count);
-    res.json({
-      quiz: picked.map((q) => ({ id: q.id, prompt: pick(q.prompt, lang), options: pick(q.options, lang) })),
-      available: quiz.length, count,
+    const optionOrders = {};
+    const payload = picked.map((q) => {
+      const opts = pick(q.options, lang);
+      const order = shuffle(opts.map((_, i) => i));
+      optionOrders[q.id] = order;
+      return { id: q.id, prompt: pick(q.prompt, lang), options: order.map((i) => opts[i]) };
     });
+    req.session.quizChallenge = {
+      lessonId: req.params.id,
+      questionIds: picked.map((q) => q.id),
+      optionOrders,
+      startedAt: Date.now(),
+    };
+    req.session.save(() => res.json({ quiz: payload, available: quiz.length, count }));
   });
 
-  // Progress
   app.get("/api/progress", requireAuth, async (req, res) => {
     res.json({ progress: await getUserProgress(req.user.id) });
   });
@@ -344,8 +332,8 @@ function setupRoutes() {
     const lesson = getLesson(req.params.lessonId);
     if (!lesson) return res.status(404).json({ error: "Lesson not found" });
     const body = req.body || {};
-    const progress = await saveProgress(req.user.id, req.params.lessonId, body);
-    if (body.status === "completed") await touchStreak(req.user.id);
+    const status = body.status === "completed" ? "in_progress" : body.status;
+    const progress = await saveProgress(req.user.id, req.params.lessonId, { ...body, status });
     res.json({ progress });
   });
 
@@ -354,22 +342,48 @@ function setupRoutes() {
     const lang = req.query.lang === "en" ? "en" : "ar";
     const quiz = getQuiz(lessonId);
     if (!quiz.length) return res.status(404).json({ error: "No quiz for this lesson" });
-    const { answers, durationSec = 0, mode = "quiz" } = req.body || {};
-    const askedIds = answers && typeof answers === "object" ? Object.keys(answers) : [];
-    const asked = quiz.filter((q) => askedIds.includes(q.id));
-    const graded = asked.length ? asked : quiz;
+
+    const challenge = req.session.quizChallenge;
+    if (!challenge || challenge.lessonId !== lessonId) {
+      return res.status(409).json({ error: "ابدأ الاختبار من صفحة الدرس أولاً" });
+    }
+    const answers = req.body?.answers;
+    if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+      return res.status(400).json({ error: "يجب الإجابة على كل الأسئلة" });
+    }
+    for (const qId of challenge.questionIds) {
+      const q = quiz.find(x => x.id === qId);
+      const ans = answers[qId];
+      if (!q || !Number.isInteger(ans) || ans < 0 || ans >= (pick(q.options, lang).length)) {
+        return res.status(400).json({ error: "يجب الإجابة على كل الأسئلة" });
+      }
+    }
+    const graded = quiz.filter((q) => challenge.questionIds.includes(q.id));
+    const durationSec = Math.round((Date.now() - challenge.startedAt) / 1000);
+    delete req.session.quizChallenge;
+    await new Promise((r) => req.session.save(r));
+
+    const quizById = new Map(quiz.map((q) => [q.id, q]));
     let score = 0;
     const review = graded.map((q) => {
-      const selected = answers && Object.prototype.hasOwnProperty.call(answers, q.id) ? answers[q.id] : null;
-      const correct = selected === q.answerIndex;
+      const order = challenge.optionOrders[q.id];
+      const opts = pick(q.options, lang);
+      const selectedDisplayed = answers[q.id];
+      const selectedOriginal = order[selectedDisplayed];
+      const correct = selectedOriginal === q.answerIndex;
       if (correct) score += 1;
       return {
-        id: q.id, prompt: pick(q.prompt, lang), options: pick(q.options, lang),
-        selected, answerIndex: q.answerIndex, correct, explanation: pick(q.explanation, lang),
+        id: q.id,
+        prompt: pick(q.prompt, lang),
+        options: order.map((i) => opts[i]),
+        selected: selectedDisplayed,
+        answerIndex: order.indexOf(q.answerIndex),
+        correct,
+        explanation: pick(q.explanation, lang),
       };
     });
     const total = graded.length;
-    await recordQuizAttempt(req.user.id, lessonId, score, total, answers || {}, { durationSec, mode });
+    await recordQuizAttempt(req.user.id, lessonId, score, total, answers || {}, { durationSec, mode: "quiz" });
     const passed = score / total >= 0.7;
     await saveProgress(req.user.id, lessonId, {
       status: passed ? "completed" : "in_progress",
@@ -386,7 +400,6 @@ function setupRoutes() {
     res.json({ score, total, passed, review, newAchievements, hearts });
   });
 
-  // Exam
   function allQuestionsFlat() {
     const out = [];
     for (const [lessonId, arr] of Object.entries(quizzes)) {
@@ -401,31 +414,62 @@ function setupRoutes() {
     const requested = parseInt(req.query.count, 10);
     const count = [5, 10, 15, 20].includes(requested) ? requested : 15;
     const flat = shuffle(allQuestionsFlat()).slice(0, count);
-    res.json({
-      exam: flat.map(({ q, lessonId, lessonTitle }) => ({
-        id: `${lessonId}::${q.id}`, lessonId, lessonTitle: pick(lessonTitle, lang),
-        prompt: pick(q.prompt, lang), options: pick(q.options, lang),
-      })),
-      count: flat.length,
+    const optionOrders = {};
+    const keys = [];
+    const exam = flat.map(({ q, lessonId, lessonTitle }) => {
+      const key = `${lessonId}::${q.id}`;
+      keys.push(key);
+      const opts = pick(q.options, lang);
+      const order = shuffle(opts.map((_, i) => i));
+      optionOrders[key] = order;
+      return {
+        id: key, lessonId, lessonTitle: pick(lessonTitle, lang),
+        prompt: pick(q.prompt, lang), options: order.map((i) => opts[i]),
+      };
     });
+    req.session.examChallenge = {
+      keys,
+      optionOrders,
+      startedAt: Date.now(),
+    };
+    req.session.save(() => res.json({ exam, count: exam.length }));
   });
 
   app.post("/api/exam/submit", requireAuth, async (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "ar";
-    const { answers, durationSec = 0 } = req.body || {};
+    const { answers } = req.body || {};
+    const challenge = req.session.examChallenge;
+    if (!challenge) {
+      return res.status(409).json({ error: "ابدأ الامتحان أولاً" });
+    }
+    if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+      return res.status(400).json({ error: "يجب الإجابة على كل الأسئلة" });
+    }
+    for (const key of challenge.keys) {
+      const ans = answers[key];
+      if (!Number.isInteger(ans) || ans < 0 || ans >= 4) {
+        return res.status(400).json({ error: "يجب الإجابة على كل الأسئلة" });
+      }
+    }
     const byKey = new Map(allQuestionsFlat().map((x) => [`${x.lessonId}::${x.q.id}`, x]));
-    const askedKeys = answers && typeof answers === "object" ? Object.keys(answers) : [];
-    const graded = askedKeys.map((k) => byKey.get(k)).filter(Boolean);
+    const graded = challenge.keys.map((k) => byKey.get(k)).filter(Boolean);
+    const durationSec = Math.round((Date.now() - challenge.startedAt) / 1000);
+    delete req.session.examChallenge;
+    await new Promise((r) => req.session.save(r));
+
     let score = 0;
     const review = graded.map(({ q, lessonId, lessonTitle }) => {
       const key = `${lessonId}::${q.id}`;
-      const selected = Object.prototype.hasOwnProperty.call(answers, key) ? answers[key] : null;
-      const correct = selected === q.answerIndex;
+      const order = challenge.optionOrders[key];
+      const opts = pick(q.options, lang);
+      const selectedDisplayed = answers[key];
+      const selectedOriginal = order[selectedDisplayed];
+      const correct = selectedOriginal === q.answerIndex;
       if (correct) score += 1;
       return {
         id: key, lessonId, lessonTitle: pick(lessonTitle, lang),
-        prompt: pick(q.prompt, lang), options: pick(q.options, lang),
-        selected, answerIndex: q.answerIndex, correct, explanation: pick(q.explanation, lang),
+        prompt: pick(q.prompt, lang), options: order.map((i) => opts[i]),
+        selected: selectedDisplayed, answerIndex: order.indexOf(q.answerIndex), correct, explanation: pick(q.explanation, lang),
       };
     });
     const total = graded.length;
@@ -467,21 +511,40 @@ function setupRoutes() {
     }
     if (!pool.length) return res.status(404).json({ error: "No questions" });
     const q = pool[Math.floor(Math.random() * pool.length)];
-    res.json({
+    const { options, order } = shuffleOptions(q.options, lang);
+    req.session.practiceOrder = {
+      lessonId: lessonId || null,
+      questionId: q.id,
+      order,
+    };
+    req.session.save(() => res.json({
       question: {
         id: q.id,
         prompt: pick(q.prompt, lang),
-        options: pick(q.options, lang),
-        answerIndex: q.answerIndex,
+        options,
       },
-    });
+    }));
+  });
+  app.post("/api/practice/check", requireAuth, (req, res) => {
+    const { lessonId, questionId, selected } = req.body || {};
+    const po = req.session.practiceOrder;
+    if (!po || po.questionId !== questionId || (po.lessonId && po.lessonId !== String(lessonId || ""))) {
+      return res.status(409).json({ error: "جلسة التدريب منتهية، اطلب سؤالاً جديداً" });
+    }
+    const q = getQuiz(String(lessonId || "")).find((x) => x.id === questionId);
+    if (!q || !Number.isInteger(selected) || selected < 0 || selected >= po.order.length) {
+      return res.status(400).json({ error: "Invalid request" });
+    }
+    const lang = req.query.lang === "en" ? "en" : "ar";
+    const selectedOriginal = po.order[selected];
+    const correct = selectedOriginal === q.answerIndex;
+    res.json({ correct, answerIndex: po.order.indexOf(q.answerIndex), explanation: pick(q.explanation, lang) });
   });
   app.get("/api/achievements", requireAuth, async (req, res) => {
     res.json({ achievements: await getAchievements(req.user.id) });
   });
 
-  // ---------- Admin (elghashim only) ----------
-  app.use("/api/admin", requireElghashimAdmin);
+  app.use("/api/admin", requireAdmin);
   app.get("/api/admin/users", async (req, res) => {
     res.json({ users: await getAllUsers() });
   });
@@ -520,7 +583,6 @@ function setupStaticAndErrors() {
   });
 }
 
-// ---------- start ----------
 const ready = ensureSession();
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, "/").replace(/^\//, "")}`).href;
@@ -535,8 +597,6 @@ if (!isServerless && isMain) {
     process.exit(1);
   });
 }
-
-// session/db ready middleware (early)
 
 export default app;
 export const handler = async (req, res) => {
