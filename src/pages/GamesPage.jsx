@@ -25,12 +25,12 @@ const GLYPH = { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" };
 const inside = (r,c) => r>=0 && r<8 && c>=0 && c<8;
 
 const LOCAL_QUESTIONS = [
-  { prompt:{ar:"ما هي خوارزمية التجميع؟",en:"Which is a clustering algorithm?"}, options:{ar:["K-Means","SVM","الانحدار الخطي"],en:["K-Means","SVM","Linear Regression"]}, answerIndex:0 },
-  { prompt:{ar:"ما وظيفة دالة التنشيط ReLU؟",en:"Role of ReLU activation?"}, options:{ar:["إدخال اللاخطية","جمع الأوزان","تقسيم البيانات"],en:["Add non-linearity","Sum weights","Split data"]}, answerIndex:0 },
-  { prompt:{ar:"أي مقياس مناسب للانحدار؟",en:"Which metric is for regression?"}, options:{ar:["MSE","F1","AUC"],en:["MSE","F1","AUC"]}, answerIndex:0 },
-  { prompt:{ar:"ما هو الـ Overfitting؟",en:"What is overfitting?"}, options:{ar:["ممتاز على التدريب وضعيف على الجديد","أداء ضعيف على التدريب","سرعة عالية"],en:["Great on train, poor on new","Poor on train","High speed"]}, answerIndex:0 },
-  { prompt:{ar:"من صاغ مصطلح Machine Learning عام 1959؟",en:"Who coined the term ML in 1959?"}, options:{ar:["Arthur Samuel","Breiman","Vapnik"],en:["Arthur Samuel","Breiman","Vapnik"]}, answerIndex:0 },
-  { prompt:{ar:"ما الهدف من PCA؟",en:"Goal of PCA?"}, options:{ar:["تقليل الأبعاد مع الحفاظ على التباين","تصنيف الصور","توليد النصوص"],en:["Reduce dims keeping variance","Classify images","Generate text"]}, answerIndex:0 },
+  { prompt:{ar:"ما هي خوارزمية التجميع؟",en:"Which is a clustering algorithm?"}, options:{ar:["K-Means","SVM","الانحدار الخطي"],en:["K-Means","SVM","Linear Regression"]}, answerIndex:0, explanation:{ar:"K-Means خوارزمية تجميع غير موجّهة.","en":"K-Means is an unsupervised clustering algorithm."} },
+  { prompt:{ar:"ما وظيفة دالة التنشيط ReLU؟",en:"Role of ReLU activation?"}, options:{ar:["إدخال اللاخطية","جمع الأوزان","تقسيم البيانات"],en:["Add non-linearity","Sum weights","Split data"]}, answerIndex:0, explanation:{ar:"ReLU تضيف اللاخطية للشبكة.","en":"ReLU adds non-linearity to the network."} },
+  { prompt:{ar:"أي مقياس مناسب للانحدار؟",en:"Which metric is for regression?"}, options:{ar:["MSE","F1","AUC"],en:["MSE","F1","AUC"]}, answerIndex:0, explanation:{ar:"MSE يقيس متوسط مربعات الأخطاء.","en":"MSE measures mean squared error."} },
+  { prompt:{ar:"ما هو الـ Overfitting؟",en:"What is overfitting?"}, options:{ar:["ممتاز على التدريب وضعيف على الجديد","أداء ضعيف على التدريب","سرعة عالية"],en:["Great on train, poor on new","Poor on train","High speed"]}, answerIndex:0, explanation:{ar:"النموذج يحفظ بيانات التدريب ولا يعمم.","en":"Model memorizes training data and fails to generalize."} },
+  { prompt:{ar:"من صاغ مصطلح Machine Learning عام 1959؟",en:"Who coined the term ML in 1959?"}, options:{ar:["Arthur Samuel","Breiman","Vapnik"],en:["Arthur Samuel","Breiman","Vapnik"]}, answerIndex:0, explanation:{ar:"آرثر صامويل صاغ المصطلح.","en":"Arthur Samuel coined the term."} },
+  { prompt:{ar:"ما الهدف من PCA؟",en:"Goal of PCA?"}, options:{ar:["تقليل الأبعاد مع الحفاظ على التباين","تصنيف الصور","توليد النصوص"],en:["Reduce dims keeping variance","Classify images","Generate text"]}, answerIndex:0, explanation:{ar:"PCA يجد المحاور ذات أكبر تباين.","en":"PCA finds axes of maximum variance."} },
 ];
 
 function movesFor(bd, r, c) {
@@ -87,6 +87,8 @@ function ChessGame({ lang, progress, api }) {
   const [status, setStatus] = useState("");
   const [loadingQ, setLoadingQ] = useState(false);
   const [armed, setArmed] = useState(false);
+  const [lastExplanation, setLastExplanation] = useState(null);
+  const [lastCorrect, setLastCorrect] = useState(null);
 
   const completedIds = (progress || []).filter((p) => p.status === "completed").map((p) => p.lesson_id);
   const legal = sel ? movesFor(bd, sel[0], sel[1]) : [];
@@ -141,12 +143,17 @@ function ChessGame({ lang, progress, api }) {
     if (q.id === "fb" || q.id === "api") {
       const local = LOCAL_QUESTIONS.find((l) => l.prompt[lang] === q.prompt || l.prompt.en === q.prompt);
       const correct = local && idx === local.answerIndex;
+      const explanation = local && local.explanation ? local.explanation[lang] || local.explanation.en : "";
       if (correct) { setQ(null); setArmed(true); setStatus(lang==="ar"?"صحيح — اختر الآن مربعاً مضاءً للتحريك":"Correct — now pick a highlighted square"); }
       else { setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"إجابة خاطئة — حاول مرة أخرى (الأسود ينتظر)":"Wrong answer — try again (black waits)"); }
+      setLastExplanation(explanation);
+      setLastCorrect(correct);
       return;
     }
     try {
       const res = await api.practiceCheck(q.lessonId, q.id, idx);
+      setLastExplanation(res.explanation || "");
+      setLastCorrect(res.correct);
       if (res.correct) { setQ(null); setArmed(true); setStatus(lang==="ar"?"صحيح — اختر الآن مربعاً مضاءً للتحريك":"Correct — now pick a highlighted square"); }
       else { setQ(null); setArmed(false); setSel(null); setStatus(lang==="ar"?"إجابة خاطئة — حاول مرة أخرى (الأسود ينتظر)":"Wrong answer — try again (black waits)"); }
     } catch (e) {
@@ -179,6 +186,14 @@ function ChessGame({ lang, progress, api }) {
               ))}
             </div>
           ) : <div className="game-feedback">{lang==="ar"?"تعذّر تحميل الخيارات":"Failed to load options"}</div>}
+        </div>
+      )}
+      {lastExplanation && !q && (
+        <div className="game-area quiz-gate" style={{ marginTop: "1rem", borderTop: "1px solid var(--border)", paddingTop: "1rem" }}>
+          <p className="game-question" style={{ fontWeight: 700, color: lastCorrect ? "var(--green)" : "var(--red)" }}>
+            {lastCorrect ? (lang === "ar" ? "✓ الإجابة الصحيحة:" : "✓ Correct Answer:") : (lang === "ar" ? "✗ الإجابة الصحيحة:" : "✗ Correct Answer:")}
+          </p>
+          <p className="review-explain" style={{ color: "var(--muted)", fontSize: ".9rem" }}>{lastExplanation}</p>
         </div>
       )}
       <div className="chess-scene">

@@ -1,102 +1,86 @@
 ﻿import React, { useEffect, useState } from "react";
+import { t } from "../i18n.js";
+import { DashboardTab } from "./DashboardTab.jsx";
+import { UsersTab } from "./UsersTab.jsx";
+import { LogsTab } from "./LogsTab.jsx";
+import { AlertsTab } from "./AlertsTab.jsx";
 
 export default function AdminPage({ api, lang, user }) {
   const [users, setUsers] = useState([]);
   const [logs, setLogs] = useState([]);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [searchUser, setSearchUser] = useState("");
+  const [filterIp, setFilterIp] = useState("");
+  const [filterAction, setFilterAction] = useState("");
 
   useEffect(() => {
     let on = true;
-    async function load() {
+    async function checkAuth() {
       try {
-        const [u, l] = await Promise.all([api.adminUsers(), api.adminLogs(300)]);
+        const me = await api.me();
         if (!on) return;
-        setUsers(u.users || []);
-        setLogs(l.logs || []);
+        if (!me.user || me.user.role !== "admin") {
+          window.location.href = "/";
+          return;
+        }
+        await loadData();
       } catch (e) {
-        if (on) setErr(e.message);
-      } finally {
-        if (on) setLoading(false);
+        if (on) {
+          window.location.href = "/";
+        }
       }
     }
-    load();
+    checkAuth();
     return () => { on = false; };
   }, [api]);
 
-  if (loading) return <div className="card"><p>...</p></div>;
-  if (err) return <div className="card"><h2>Admin</h2><p className="form-error">{err}</p></div>;
+  async function loadData() {
+    setLoading(true);
+    setErr(null);
+    try {
+      const [u, l] = await Promise.all([
+        api.adminUsers(),
+        api.adminLogs(200)
+      ]);
+      setUsers(u.users || []);
+      setLogs(l.logs || []);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) return <div className="card" style={{ textAlign: "center", padding: "3rem" }}><div className="spinner" style={{ margin: "0 auto 1rem" }}/><p>جاري التحميل...</p></div>;
+  if (err) return <div className="card"><h2>⚠️ Error</h2><p className="form-error">{err}</p></div>;
+
+  const tabs = [
+    { id: "dashboard", label: "📊 " + (lang === "ar" ? "لوحة التحكم" : "Dashboard") },
+    { id: "users", label: "👥 " + (lang === "ar" ? "المستخدمون" : "Users") },
+    { id: "logs", label: "📋 " + (lang === "ar" ? "السجلات" : "Logs") },
+    { id: "alerts", label: "⚠️ " + (lang === "ar" ? "التنبيهات" : "Alerts") },
+  ];
 
   return (
-    <div className="page">
-      <section className="page-head">
-        <div>
-          <h1>🔒 {lang === "ar" ? "لوحة elghashim السرية" : "elghashim Secret Panel"}</h1>
-          <p>{lang === "ar" ? "الحسابات المسجلة وعناوين IP وسجل الزيارات." : "Registered accounts, IPs, and visit logs."}</p>
-        </div>
-      </section>
+    <div className="page" dir="rtl">
+      <div className="tabs" style={{ marginBottom: "1rem" }}>
+        {tabs.map(tab => (
+          <button
+            key={tab.id}
+            className={`tab ${activeTab === tab.id ? "active" : ""}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-      <section className="card">
-        <h2>{lang === "ar" ? "المستخدمون" : "Users"} ({users.length})</h2>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>{lang === "ar" ? "المستخدم" : "Username"}</th>
-                <th>{lang === "ar" ? "الاسم" : "Name"}</th>
-                <th>Email</th>
-                <th>{lang === "ar" ? "الدور" : "Role"}</th>
-                <th>{lang === "ar" ? "مزود" : "Provider"}</th>
-                <th>{lang === "ar" ? "آخر IP" : "Last IP"}</th>
-                <th>{lang === "ar" ? "آخر ظهور" : "Last seen"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.id}</td>
-                  <td>{u.username || "-"}</td>
-                  <td>{u.name || "-"}</td>
-                  <td>{u.email || "-"}</td>
-                  <td>{u.role}</td>
-                  <td>{u.provider}</td>
-                  <td><code>{u.last_ip || "-"}</code></td>
-                  <td>{u.last_seen ? new Date(u.last_seen).toLocaleString() : "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>{lang === "ar" ? "سجل الزيارات" : "Visit Logs"} ({logs.length})</h2>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{lang === "ar" ? "الوقت" : "Time"}</th>
-                <th>{lang === "ar" ? "المستخدم" : "User"}</th>
-                <th>IP</th>
-                <th>{lang === "ar" ? "الإجراء" : "Action"}</th>
-                <th>{lang === "ar" ? "المسار" : "Path"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.created_at ? new Date(l.created_at).toLocaleString() : "-"}</td>
-                  <td>{l.username || l.email || (lang === "ar" ? "زائر" : "guest")}</td>
-                  <td><code>{l.ip || "-"}</code></td>
-                  <td>{l.action || "-"}</td>
-                  <td>{l.path || "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {activeTab === "dashboard" && <DashboardTab users={users} logs={logs} lang={lang} />}
+      {activeTab === "users" && <UsersTab users={users} searchUser={searchUser} setSearchUser={setSearchUser} filterIp={filterIp} setFilterIp={setFilterIp} lang={lang} />}
+      {activeTab === "logs" && <LogsTab logs={logs} filterIp={filterIp} setFilterIp={setFilterIp} filterAction={filterAction} setFilterAction={setFilterAction} lang={lang} />}
+      {activeTab === "alerts" && <AlertsTab logs={logs} lang={lang} />}
     </div>
   );
 }
