@@ -1,5 +1,6 @@
 ﻿node_modules/
 dist/
+build/
 .env
 .env.*
 !.env.example
@@ -8,3 +9,5 @@ server/*.log
 *.log
 .DS_Store
 .neon
+coverage/
+.vite/

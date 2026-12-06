@@ -1,11 +1,18 @@
-﻿import React, { useState } from "react";
+﻿import React, { useState, useEffect } from "react";
 import { t } from "../i18n.js";
+import { isOnline, onOnlineChange } from "../utils/offlineDB";
 
 export default function Layout({ user, stats, onLogout, children, lang, toggleLang, isAdmin, theme, toggleTheme }) {
   const [open, setOpen] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
   const completed = stats ? stats.completed : 0;
   const accuracy = stats ? stats.accuracy : 0;
   const displayName = user.name || user.username || "Learner";
+
+  useEffect(() => {
+    const cleanup = onOnlineChange((isOn) => setOnline(isOn));
+    return cleanup;
+  }, []);
 
   const links = [
     { href: "#/", label: t(lang, "navDash"), icon: "🏠" },
@@ -17,6 +24,7 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
     { href: "#/account", label: lang === "ar" ? "حسابي" : "My Account", icon: "⚙️" },
   ];
   if (isAdmin) links.push({ href: "#/admin", label: t(lang, "navAdmin"), icon: "🔒" });
+  if (user?.is_premium) links.push({ href: "#/offline", label: lang === "ar" ? "📥 الدروس المحملة" : "📥 Offline Lessons", icon: "💾" });
 
   const active = (href) => window.location.hash === href || (href !== "#/" && window.location.hash.startsWith(href));
 
@@ -38,18 +46,49 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
           ))}
         </nav>
         <div className="sidebar-footer">
-          <button className="logout-btn" onClick={toggleTheme}>{theme === "dark" ? (lang === "ar" ? "☀️ الوضع الفاتح" : "☀️ Light Mode") : (lang === "ar" ? "🌙 الوضع الليلي" : "🌙 Dark Mode")}</button>
           <button className="logout-btn" onClick={onLogout}>{t(lang, "logout")}</button>
           <div className="social-links">
             <a className="social-link" href="https://www.instagram.com/mohmed_m_bakr" target="_blank" rel="noreferrer">📷 Instagram</a>
             <a className="social-link" href="https://www.facebook.com/ELGHASHIM" target="_blank" rel="noreferrer">📘 Facebook</a>
             <a className="social-link" href="https://www.linkedin.com/in/elghashim-elmaftol" target="_blank" rel="noreferrer">💼 LinkedIn</a>
-            <a className="social-link" href="mailto:anshgl0g@gmail.com">✉️ anshgl0g@gmail.com</a>
+            <a className="social-link" href="mailto:anshgl0g+license@gmail.com">✉️ anshgl0g+license@gmail.com</a>
           </div>
           <a className="account-link" href="#/account">⚙️ {lang === "ar" ? "حسابي" : "My Account"}</a>
           <div className="user-chip">
             <div className="user-avatar">{displayName.charAt(0).toUpperCase()}</div>
-            <div className="user-meta"><b>{displayName}</b><small>✅ {completed} · 🎯 {accuracy}%</small></div>
+            <div className="user-meta">
+              <b>{displayName}</b>
+              <small>✅ {completed} · 🎯 {accuracy}%</small>
+            </div>
+            <span
+              title={online ? (lang === "ar" ? "متصل" : "Online") : (lang === "ar" ? "غير متصل" : "Offline")}
+              style={{
+                display: 'inline-block',
+                width: '10px',
+                height: '10px',
+                borderRadius: '50%',
+                background: online ? 'var(--success)' : 'var(--text-muted)',
+                marginRight: '8px',
+                marginLeft: '8px'
+              }}
+            />
+            {user?.is_premium && (
+              <span style={{
+                background: 'rgba(245, 166, 35, 0.15)',
+                color: 'var(--premium)',
+                padding: '2px 8px',
+                borderRadius: '12px',
+                fontSize: '11px',
+                fontWeight: '600',
+                marginLeft: '8px'
+              }}>
+                PREMIUM
+              </span>
+            )}
+          </div>
+          <div className="footer-copyright">
+            {lang === "ar" ? "© 2026 elghashim — ML Learn. جميع الحقوق محفوظة." : "© 2026 elghashim — ML Learn. All rights reserved."}
+            <a href="#/premium" style={{ color: "var(--premium)", marginRight: "8px", fontSize: "0.7rem" }}>Premium</a>
           </div>
         </div>
       </aside>

@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useState, useCallback } from "react";
+﻿// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
+import React, { useEffect, useState, useCallback } from "react";
 import { api, setLang, getLang } from "./api.js";
 import { t } from "./i18n.js";
 import Login from "./components/Login.jsx";
@@ -14,6 +15,8 @@ import GamesPage from "./pages/GamesPage.jsx";
 import TerminalLab from "./pages/TerminalLab.jsx";
 import AccountPage from "./pages/AccountPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
+import PremiumPage from "./pages/PremiumPage.jsx";
+import OfflineLessons from "./pages/OfflineLessons.jsx";
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || "#/");
@@ -85,6 +88,8 @@ export default function App() {
   else if (hash.startsWith("#/progress")) page = <ProgressPage stats={stats} progress={progress} lang={lang} />;
   else if (hash.startsWith("#/exam")) page = <ExamPage api={api} notify={notify} lang={lang} onStats={() => refresh(true)} />;
   else if (hash.startsWith("#/admin")) page = isAdmin ? <AdminPage api={api} lang={lang} user={user} /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
+  else if (hash.startsWith("#/premium")) page = <PremiumPage user={user} lang={lang} />;
+  else if (hash.startsWith("#/offline")) page = user?.is_premium ? <OfflineLessons /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
   else page = <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
 
   return (

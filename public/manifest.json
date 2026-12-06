@@ -1,0 +1,27 @@
+{
+  "name": "ML Learn - تعلم الآلة بالعربي",
+  "short_name": "ML Learn",
+  "description": "منصة تعليمية تفاعلية لتعلم Machine Learning بالعربي مع 200+ درس واختبارات عملية وشهادات",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#0070f3",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["education", "productivity"],
+  "lang": "ar",
+  "dir": "rtl"
+}

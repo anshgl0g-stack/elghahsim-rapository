@@ -1,3 +1,4 @@
+// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
 import "dotenv/config";
 import express from "express";
 import session from "express-session";

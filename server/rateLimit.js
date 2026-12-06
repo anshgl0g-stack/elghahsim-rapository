@@ -1,3 +1,4 @@
+// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
 import { pool } from "./db.js";
 
 export function rateLimit({ windowMs = 60_000, max = 10, prefix = "rl" } = {}) {

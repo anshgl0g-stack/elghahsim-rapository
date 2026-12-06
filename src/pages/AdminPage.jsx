@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useState } from "react";
+﻿// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
+import React, { useEffect, useState } from "react";
 import { t } from "../i18n.js";
 import { DashboardTab } from "./DashboardTab.jsx";
 import { UsersTab } from "./UsersTab.jsx";

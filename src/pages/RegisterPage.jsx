@@ -37,6 +37,9 @@ export default function RegisterPage({ onDone, api, lang, toggleLang }) {
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? "..." : (lang === "ar" ? "إنشاء حساب" : "Create account")}</button>
           </form>
           <p className="login-note"><a href="#/">{lang === "ar" ? "لديك حساب؟ سجل الدخول" : "Have an account? Log in"}</a></p>
+          <p className="login-note" style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+            {lang === "ar" ? "الحسابات غير النشطة (30 يوم بدون تقدم أو دخول) تُحذف تلقائياً. الحسابات المميزة والأدمن مستثناة." : "Inactive accounts (30 days no activity) are auto-deleted. Premium and admin accounts are exempt."}
+          </p>
         </div>
       </div>
     </div>

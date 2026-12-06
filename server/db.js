@@ -1,4 +1,5 @@
-﻿import { neonConfig, Pool } from "@neondatabase/serverless";
+﻿// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
+import { neonConfig, Pool } from "@neondatabase/serverless";
 import ws from "ws";
 import crypto from "node:crypto";
 
