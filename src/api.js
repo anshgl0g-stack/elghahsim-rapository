@@ -82,4 +82,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ plan }),
     }),
+  askAI: (lessonId, question) =>
+    request("/api/ai/ask", {
+      method: "POST",
+      body: JSON.stringify({ lessonId, question }),
+    }),
 };
