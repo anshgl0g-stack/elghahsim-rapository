@@ -1,10 +1,12 @@
 ﻿import React, { useState, useEffect } from "react";
 import { t } from "../i18n.js";
 import { isOnline, onOnlineChange } from "../utils/offlineDB";
+import { isMuted, setMuted } from "../utils/sounds.js";
 
 export default function Layout({ user, stats, onLogout, children, lang, toggleLang, isAdmin, theme, toggleTheme }) {
   const [open, setOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
+  const [muted, setMutedState] = useState(() => isMuted());
   const completed = stats ? stats.completed : 0;
   const accuracy = stats ? stats.accuracy : 0;
   const displayName = user.name || user.username || "Learner";
@@ -13,6 +15,12 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
     const cleanup = onOnlineChange((isOn) => setOnline(isOn));
     return cleanup;
   }, []);
+
+  const toggleMute = () => {
+    const newMuted = !muted;
+    setMutedState(newMuted);
+    setMuted(newMuted);
+  };
 
   const links = [
     { href: "#/", label: t(lang, "navDash"), icon: "🏠" },
@@ -85,6 +93,14 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
                 PREMIUM
               </span>
             )}
+            <button
+              className={`eqz-mute-btn${muted ? ' muted' : ''}`}
+              onClick={toggleMute}
+              aria-label={muted ? (lang === "ar" ? "تشغيل الأصوات" : "Unmute sounds") : (lang === "ar" ? "كتم الأصوات" : "Mute sounds")}
+              title={muted ? (lang === "ar" ? "تشغيل الأصوات" : "Unmute sounds") : (lang === "ar" ? "كتم الأصوات" : "Mute sounds")}
+            >
+              {muted ? "🔇" : "🔊"}
+            </button>
           </div>
           <div className="footer-copyright">
             {lang === "ar" ? "© 2026 elghashim — ML Learn. جميع الحقوق محفوظة." : "© 2026 elghashim — ML Learn. All rights reserved."}

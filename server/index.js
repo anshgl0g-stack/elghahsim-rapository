@@ -362,6 +362,7 @@ function setupRoutes() {
       questionIds: picked.map((q) => q.id),
       optionOrders,
       startedAt: Date.now(),
+      submittedAnswers: {},
     };
     req.session.save(() => res.json({ quiz: payload, available: quiz.length, count }));
   });
@@ -389,10 +390,48 @@ function setupRoutes() {
     if (!challenge || challenge.lessonId !== lessonId) {
       return res.status(409).json({ error: "ابدأ الاختبار من صفحة الدرس أولاً" });
     }
-    const answers = req.body?.answers;
+    const { answers, questionId } = req.body || {};
+    
     if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
       return res.status(400).json({ error: "يجب الإجابة على كل الأسئلة" });
     }
+
+    // Single question mode (Duolingo-style instant feedback)
+    if (questionId) {
+      const q = quiz.find(x => x.id === questionId);
+      const ans = answers[questionId];
+      if (!q || !Number.isInteger(ans) || ans < 0 || ans >= (pick(q.options, lang).length)) {
+        return res.status(400).json({ error: "إجابة غير صالحة" });
+      }
+      const order = challenge.optionOrders[questionId];
+      const opts = pick(q.options, lang);
+      const selectedOriginal = order[ans];
+      const correct = selectedOriginal === q.answerIndex;
+      
+      // Store answer in session for final submission
+      const submittedAnswers = { ...challenge.submittedAnswers, [questionId]: ans };
+      challenge.submittedAnswers = submittedAnswers;
+      await new Promise((r) => req.session.save(r));
+      
+      return res.json({
+        review: [{
+          id: q.id,
+          prompt: pick(q.prompt, lang),
+          options: order.map((i) => opts[i]),
+          selected: ans,
+          answerIndex: order.indexOf(q.answerIndex),
+          correct,
+          explanation: pick(q.explanation, lang),
+        }],
+        score: correct ? 1 : 0,
+        total: 1,
+        passed: correct,
+        hearts: null, // hearts updated only on final submit
+        newAchievements: [],
+      });
+    }
+
+    // Bulk submission (original flow)
     for (const qId of challenge.questionIds) {
       const q = quiz.find(x => x.id === qId);
       const ans = answers[qId];
