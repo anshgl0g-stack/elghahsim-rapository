@@ -16,7 +16,7 @@ import TerminalLab from "./pages/TerminalLab.jsx";
 import AccountPage from "./pages/AccountPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import PremiumPage from "./pages/PremiumPage.jsx";
-import OfflineLessons from "./pages/OfflineLessons.jsx";
+import OfflinePage from "./pages/OfflinePage.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import AboutPage from "./pages/AboutPage.jsx";
 import ContactPage from "./pages/ContactPage.jsx";
@@ -92,7 +92,7 @@ export default function App() {
   else if (hash.startsWith("#/exam")) page = <ExamPage api={api} notify={notify} lang={lang} onStats={() => refresh(true)} />;
   else if (hash.startsWith("#/admin")) page = isAdmin ? <AdminPage api={api} lang={lang} user={user} /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
   else if (hash.startsWith("#/premium")) page = <PremiumPage user={user} lang={lang} />;
-  else if (hash.startsWith("#/offline")) page = user?.is_premium ? <OfflineLessons /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
+  else if (hash.startsWith("#/offline")) page = user?.is_premium ? <OfflinePage user={user} lang={lang} /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
   else if (hash.startsWith("#/about")) page = <AboutPage lang={lang} />;
   else if (hash.startsWith("#/contact")) page = <ContactPage lang={lang} />;
   else page = <NotFound />;
