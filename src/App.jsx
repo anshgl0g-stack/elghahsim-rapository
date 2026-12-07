@@ -1,5 +1,5 @@
 ﻿// Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, Suspense } from "react";
 import { api, setLang, getLang } from "./api.js";
 import { t } from "./i18n.js";
 import Login from "./components/Login.jsx";
@@ -17,6 +17,9 @@ import AccountPage from "./pages/AccountPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import PremiumPage from "./pages/PremiumPage.jsx";
 import OfflineLessons from "./pages/OfflineLessons.jsx";
+import NotFound from "./pages/NotFound.jsx";
+import AboutPage from "./pages/AboutPage.jsx";
+import ContactPage from "./pages/ContactPage.jsx";
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || "#/");
@@ -90,11 +93,15 @@ export default function App() {
   else if (hash.startsWith("#/admin")) page = isAdmin ? <AdminPage api={api} lang={lang} user={user} /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
   else if (hash.startsWith("#/premium")) page = <PremiumPage user={user} lang={lang} />;
   else if (hash.startsWith("#/offline")) page = user?.is_premium ? <OfflineLessons /> : <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
-  else page = <Dashboard stats={stats} progress={progress} lessons={lessons} lang={lang} />;
+  else if (hash.startsWith("#/about")) page = <AboutPage lang={lang} />;
+  else if (hash.startsWith("#/contact")) page = <ContactPage lang={lang} />;
+  else page = <NotFound />;
 
   return (
     <Layout user={user} stats={stats} onLogout={handleLogout} lang={lang} toggleLang={toggleLang} isAdmin={isAdmin} theme={theme} toggleTheme={toggleTheme}>
-      {page}
+      <Suspense fallback={<div className="loading-screen"><div className="spinner" /><p>...</p></div>}>
+        {page}
+      </Suspense>
       {toast && <div className="toast">{toast}</div>}
     </Layout>
   );

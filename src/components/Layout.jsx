@@ -89,6 +89,8 @@ export default function Layout({ user, stats, onLogout, children, lang, toggleLa
           <div className="footer-copyright">
             {lang === "ar" ? "© 2026 elghashim — ML Learn. جميع الحقوق محفوظة." : "© 2026 elghashim — ML Learn. All rights reserved."}
             <a href="#/premium" style={{ color: "var(--premium)", marginRight: "8px", fontSize: "0.7rem" }}>Premium</a>
+            <a href="#/about" style={{ color: "var(--text-secondary)", marginRight: "8px", fontSize: "0.7rem" }}>{lang === "ar" ? "عن المنصة" : "About"}</a>
+            <a href="#/contact" style={{ color: "var(--text-secondary)", fontSize: "0.7rem" }}>{lang === "ar" ? "تواصل معنا" : "Contact"}</a>
           </div>
         </div>
       </aside>
