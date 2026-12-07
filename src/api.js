@@ -66,6 +66,11 @@ export const api = {
     }),
   adminUsers: () => request("/api/admin/users"),
   adminLogs: (limit) => request(`/api/admin/logs${limit ? `?limit=${limit}` : ""}`),
+  adminPremiumRequests: () => request("/api/admin/premium-requests"),
+  verifyPremium: (code) => request("/api/admin/verify-premium", { method: "POST", body: JSON.stringify({ code }) }),
+  rejectPremiumRequest: (code) => request("/api/admin/reject-premium", { method: "POST", body: JSON.stringify({ code }) }),
+  togglePremium: (userId, action) => request("/api/admin/toggle-premium", { method: "POST", body: JSON.stringify({ userId, action }) }),
+  getPremiumStatus: () => request("/api/user/premium-status"),
   logout: () => request("/api/auth/logout", { method: "POST" }),
   register: (username, password, name) =>
     request("/api/auth/register", {
@@ -82,9 +87,5 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ plan }),
     }),
-  askAI: (lessonId, question) =>
-    request("/api/ai/ask", {
-      method: "POST",
-      body: JSON.stringify({ lessonId, question }),
-    }),
+  paymentInfo: () => request("/api/payment-info"),
 };

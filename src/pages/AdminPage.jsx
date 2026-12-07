@@ -5,6 +5,7 @@ import { DashboardTab } from "./DashboardTab.jsx";
 import { UsersTab } from "./UsersTab.jsx";
 import { LogsTab } from "./LogsTab.jsx";
 import { AlertsTab } from "./AlertsTab.jsx";
+import { PremiumRequestsTab } from "./PremiumRequestsTab.jsx";
 
 export default function AdminPage({ api, lang, user }) {
   const [users, setUsers] = useState([]);
@@ -60,6 +61,7 @@ export default function AdminPage({ api, lang, user }) {
   const tabs = [
     { id: "dashboard", label: "📊 " + (lang === "ar" ? "لوحة التحكم" : "Dashboard") },
     { id: "users", label: "👥 " + (lang === "ar" ? "المستخدمون" : "Users") },
+    { id: "premium-requests", label: "💳 " + (lang === "ar" ? "طلبات Premium" : "Premium Requests") },
     { id: "logs", label: "📋 " + (lang === "ar" ? "السجلات" : "Logs") },
     { id: "alerts", label: "⚠️ " + (lang === "ar" ? "التنبيهات" : "Alerts") },
   ];
@@ -80,6 +82,7 @@ export default function AdminPage({ api, lang, user }) {
 
       {activeTab === "dashboard" && <DashboardTab users={users} logs={logs} lang={lang} />}
       {activeTab === "users" && <UsersTab users={users} searchUser={searchUser} setSearchUser={setSearchUser} filterIp={filterIp} setFilterIp={setFilterIp} lang={lang} />}
+      {activeTab === "premium-requests" && <PremiumRequestsTab api={api} lang={lang} />}
       {activeTab === "logs" && <LogsTab logs={logs} filterIp={filterIp} setFilterIp={setFilterIp} filterAction={filterAction} setFilterAction={setFilterAction} lang={lang} />}
       {activeTab === "alerts" && <AlertsTab logs={logs} lang={lang} />}
     </div>

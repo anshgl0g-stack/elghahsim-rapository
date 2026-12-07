@@ -1,7 +1,6 @@
 ﻿import React, { useEffect, useState } from "react";
 import { t } from "../i18n.js";
 import { saveLesson, getLesson, isOnline, onOnlineChange } from "../utils/offlineDB";
-import AIAssistant from "../components/AIAssistant.jsx";
 
 export default function LessonView({ lessonId, api, lang, notify, onStats, unlocked = true, user }) {
   const [lesson, setLesson] = useState(null);

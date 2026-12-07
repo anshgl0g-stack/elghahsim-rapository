@@ -102,6 +102,16 @@ export async function initDb() {
         UNIQUE(user_id, key)
       );
 
+      CREATE TABLE IF NOT EXISTS premium_requests (
+        id         SERIAL PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code       TEXT UNIQUE NOT NULL,
+        plan       TEXT NOT NULL,
+        status     TEXT DEFAULT 'pending',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        approved_at TIMESTAMPTZ
+      );
+
       CREATE TABLE IF NOT EXISTS visitor_logs (
         id         SERIAL PRIMARY KEY,
         user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -126,6 +136,35 @@ export async function initDb() {
         reset_at TIMESTAMPTZ NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits (reset_at);
+
+      CREATE TABLE IF NOT EXISTS premium_requests (
+        id         SERIAL PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code       TEXT UNIQUE NOT NULL,
+        plan       TEXT NOT NULL,
+        status     TEXT DEFAULT 'pending',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        approved_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_logs (
+        id            SERIAL PRIMARY KEY,
+        admin_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        action        TEXT NOT NULL,
+        target_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at    TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS xp_logs (
+        id         SERIAL PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        action     TEXT NOT NULL,
+        amount     INTEGER NOT NULL,
+        lesson_id  TEXT,
+        chapter_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_xp_logs_user_action_date ON xp_logs (user_id, action, lesson_id, DATE(created_at));
     `);
 
     await ensureColumn(client, "users", "username", "TEXT");
@@ -137,6 +176,13 @@ export async function initDb() {
     await ensureColumn(client, "users", "hearts_refill_at", "TIMESTAMPTZ");
     await ensureColumn(client, "users", "streak_count", "INTEGER DEFAULT 0");
     await ensureColumn(client, "users", "last_study_date", "DATE");
+    await ensureColumn(client, "users", "xp", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "users", "level", "INTEGER DEFAULT 1");
+    await ensureColumn(client, "users", "total_lessons_completed", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "users", "total_quizzes_completed", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "users", "total_exams_passed", "INTEGER DEFAULT 0");
+    await ensureColumn(client, "users", "league", "VARCHAR DEFAULT 'bronze'");
+    await ensureColumn(client, "users", "league_position", "INTEGER DEFAULT 0");
     await ensureColumn(client, "progress", "completed_at", "TIMESTAMPTZ");
     await ensureColumn(client, "progress", "completion_duration_sec", "INTEGER DEFAULT 0");
     await ensureColumn(client, "quiz_attempts", "duration_sec", "INTEGER DEFAULT 0");
@@ -431,6 +477,125 @@ export async function getUserStats(userId) {
     examAccuracy: Math.round((Number(examRow.avg_acc || 0)) * 100),
     bookmarks,
     achievements,
+  };
+}
+
+const XP_RULES = {
+  lesson_complete: 10,
+  quiz_correct: 5,
+  exam_correct: 10,
+  video_complete: 15,
+  daily_streak: 3,
+  chapter_complete: 100,
+  game_win: 10,
+  game_bonus: 20,
+};
+
+const LEVEL_THRESHOLDS = [
+  { level: 1, xp: 0, title_ar: "مبتدئ", color: "#9ca3af" },
+  { level: 2, xp: 100, title_ar: "متعلم", color: "#3b82f6" },
+  { level: 3, xp: 300, title_ar: "متوسط", color: "#10b981" },
+  { level: 4, xp: 700, title_ar: "متقدم", color: "#f59e0b" },
+  { level: 5, xp: 1500, title_ar: "خبير", color: "#ef4444" },
+  { level: 6, xp: 3000, title_ar: "محترف", color: "#8b5cf6" },
+  { level: 7, xp: 6000, title_ar: "أسطورة", color: "#fbbf24" },
+  { level: 8, xp: 10000, title_ar: "Grand Master", color: "#ec4899" },
+];
+
+function calculateLevel(xp) {
+  for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
+    if (xp >= LEVEL_THRESHOLDS[i].xp) {
+      return LEVEL_THRESHOLDS[i];
+    }
+  }
+  return LEVEL_THRESHOLDS[0];
+}
+
+function getXpToNextLevel(level, xp) {
+  const current = LEVEL_THRESHOLDS.find(l => l.level === level);
+  const next = LEVEL_THRESHOLDS.find(l => l.level === level + 1);
+  if (!next) return 0;
+  return next.xp - xp;
+}
+
+export async function awardXp(userId, action, amount, lessonId = null, chapterId = null) {
+  const validActions = ['lesson_complete', 'quiz_correct', 'exam_correct', 'video_complete', 'daily_streak', 'chapter_complete', 'game_win', 'game_bonus'];
+  if (!validActions.includes(action)) {
+    throw new Error("Invalid action");
+  }
+  const expectedAmount = XP_RULES[action];
+  if (amount !== expectedAmount) {
+    throw new Error(`Invalid amount for action ${action}`);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const existingLog = await pool.query(
+    `SELECT 1 FROM xp_logs WHERE user_id = $1 AND action = $2 AND lesson_id = $3 AND DATE(created_at) = $4`,
+    [userId, action, lessonId, today]
+  );
+  if (existingLog.rowCount > 0) {
+    throw new Error("Already awarded XP for this action today");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO xp_logs (user_id, action, amount, lesson_id, chapter_id) VALUES ($1, $2, $3, $4, $5)`,
+      [userId, action, amount, lessonId, chapterId]
+    );
+    const result = await client.query(
+      `UPDATE users SET xp = xp + $1 WHERE id = $2 RETURNING xp, level`,
+      [amount, userId]
+    );
+    const { xp, level } = result.rows[0];
+    const newLevelInfo = calculateLevel(xp);
+    const levelUp = newLevelInfo.level > level;
+    if (levelUp) {
+      await client.query(
+        `UPDATE users SET level = $1 WHERE id = $2`,
+        [newLevelInfo.level, userId]
+      );
+      await awardAchievement(userId, `level_${newLevelInfo.level}`, `المستوى ${newLevelInfo.level}`, { level: newLevelInfo.level });
+    }
+    await client.query("COMMIT");
+    const xpToNext = getXpToNextLevel(newLevelInfo.level, xp);
+    return {
+      xp,
+      level: newLevelInfo.level,
+      levelUp,
+      xp_to_next: xpToNext,
+      newTitle: newLevelInfo.title_ar,
+      badgeColor: newLevelInfo.color,
+    };
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getUserXp(userId) {
+  const user = await pool.query(
+    `SELECT xp, level, streak_days, last_active_date, total_lessons_completed, total_quizzes_completed, total_exams_passed, league, league_position FROM users WHERE id = $1`,
+    [userId]
+  );
+  if (user.rowCount === 0) return null;
+  const { xp, level, streak_days, last_active_date, total_lessons_completed, total_quizzes_completed, total_exams_passed, league, league_position } = user.rows[0];
+  const levelInfo = calculateLevel(xp);
+  const xpToNext = getXpToNextLevel(level, xp);
+  return {
+    xp,
+    level,
+    title_ar: levelInfo.title_ar,
+    badge_color: levelInfo.color,
+    xp_to_next: xpToNext,
+    streak_days: streak_days || 0,
+    last_active_date: last_active_date || null,
+    total_lessons_completed: total_lessons_completed || 0,
+    total_quizzes_completed: total_quizzes_completed || 0,
+    total_exams_passed: total_exams_passed || 0,
+    league: league || 'bronze',
+    league_position: league_position || 0,
   };
 }
 
