@@ -6,13 +6,8 @@
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://ml-learn-2026-elghashim.vercel.app/#/lessons</loc>
-    <priority>0.9</priority>
-    <changefreq>weekly</changefreq>
-  </url>
-  <url>
     <loc>https://ml-learn-2026-elghashim.vercel.app/#/chapters</loc>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
@@ -23,6 +18,21 @@
   <url>
     <loc>https://ml-learn-2026-elghashim.vercel.app/#/premium</loc>
     <priority>0.6</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://ml-learn-2026-elghashim.vercel.app/#/about</loc>
+    <priority>0.6</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://ml-learn-2026-elghashim.vercel.app/#/contact</loc>
+    <priority>0.5</priority>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://ml-learn-2026-elghashim.vercel.app/#/offline</loc>
+    <priority>0.5</priority>
     <changefreq>monthly</changefreq>
   </url>
   <url>

@@ -4,13 +4,57 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ML Learn — تعلّم الآلة</title>
+    <meta name="description" content="منصة تعليمية تفاعلية لتعلم Machine Learning بالعربي مع 200+ درس واختبارات عملية وشهادات" />
+    <meta name="theme-color" content="#6366f1" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="canonical" href="https://ml-learn-2026-elghashim.vercel.app" />
+    <meta property="og:title" content="ML Learn - تعلم الآلة بالعربي" />
+    <meta property="og:description" content="200+ درس تفاعلي في Machine Learning مع اختبارات وشهادات ومحاكاة عملية" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ml-learn-2026-elghashim.vercel.app" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:locale" content="ar_EG" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ML Learn - تعلم الآلة بالعربي" />
+    <meta name="twitter:description" content="200+ درس تفاعلي في Machine Learning مع اختبارات وشهادات" />
+    <meta name="twitter:image" content="/og-image.png" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "EducationalOrganization",
+      "name": "ML Learn",
+      "description": "منصة تعليمية تفاعلية لتعلم Machine Learning بالعربي",
+      "url": "https://ml-learn-2026-elghashim.vercel.app",
+      "founder": {
+        "@type": "Person",
+        "name": "Mohamed Mahmod Bakr"
+      },
+      "sameAs": [
+        "https://github.com/anshgl0g-stack"
+      ]
+    }
+    </script>
+
     <!-- Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', 'G-XXXXXXXXXX');
+      gtag('config', 'G-XXXXXXXXXX', {
+        page_title: document.title,
+        page_location: window.location.href
+      });
+      // Track hash changes
+      window.addEventListener('hashchange', () => {
+        gtag('event', 'page_view', {
+          page_title: document.title,
+          page_location: window.location.href
+        });
+      });
     </script>
   </head>
   <body>
