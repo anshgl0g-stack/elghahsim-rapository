@@ -1,0 +1,10 @@
+[33mcebdd06[m[33m ([m[1;36mHEAD[m[33m)[m final: Premium page, Layout updates, Quiz integration, README, LICENSE, security audit
+[33m90bcaff[m feat(batch1): quiz/exam review with explanations + practice explanation display
+[33me38408f[m[33m ([m[1;31morigin/main[m[33m)[m Security: DB rate limiting, option shuffling, role-based admin, CSP cleanup, practice check UI
+[33m9c6659c[m security: add comprehensive security headers to vercel.json (CSP, HSTS, XSS protection, permissions policy)
+[33m86a76e3[m fix: remove GitHub OAuth, fix duplicate login tabs, shuffle quiz answers, remove GitHub OAuth routes from server
+[33m22f3f90[m feat: replace Google OAuth with GitHub OAuth, add GitHub login button, update DB schema to github_id
+[33m1171973[m feat: allow multiple accounts per IP (removed IP limit), reverted to commit 7e06c18 base
+[33m7e06c18[m 3D chess pieces (chess-only games), account/register pages with 2-month cooldown, one-account-per-IP, daily streak + 10 hearts (unlimited for admin), real ML question bank, security hardening (CORS, anti-spoof IP)
+[33m575004d[m Remove external course/resource links from lessons; add glossary; language switching fixes; IDE-style terminal; bigger 2D chess; sequential lesson unlocking
+[33me7ca74c[m Fix dark-mode text contrast in white surfaces; fix ChaptersPage undefined by adding chapterId to lessons API

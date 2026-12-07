@@ -75,7 +75,11 @@ export const api = {
   login: (username, password) =>
     request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, password },
-      ),
+      body: JSON.stringify({ username, password }),
+    }),
+  upgrade: (plan) =>
+    request("/api/upgrade", {
+      method: "POST",
+      body: JSON.stringify({ plan }),
     }),
 };

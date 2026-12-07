@@ -87,6 +87,25 @@ app.use(cors({
   origin: isProd ? false : "http://localhost:5173",
   credentials: true,
 }));
+
+function verifyOrigin(req, res, next) {
+  const origin = req.headers.origin;
+  const referer = req.headers.referer;
+  const allowedOrigin = isProd ? process.env.ALLOWED_ORIGIN : "http://localhost:5173";
+  
+  if (["POST", "PUT", "DELETE", "PATCH"].includes(req.method)) {
+    if (!origin && !referer) {
+      return res.status(403).json({ error: "Missing Origin or Referer header" });
+    }
+    const requestOrigin = origin || new URL(referer).origin;
+    if (requestOrigin !== allowedOrigin) {
+      return res.status(403).json({ error: "Invalid Origin" });
+    }
+  }
+  next();
+}
+
+app.use(["/api", "/auth"], verifyOrigin);
 app.use(express.json({ limit: "1mb" }));
 
 app.use(["/api", "/auth"], (req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
@@ -130,7 +149,7 @@ async function ensureSession() {
         saveUninitialized: false,
         cookie: {
           maxAge: 1000 * 60 * 60 * 24 * 30,
-          sameSite: "lax",
+          sameSite: "strict",
           secure: isProd || isVercel,
         },
       }));
@@ -234,11 +253,33 @@ function setupRoutes() {
     });
   };
 
+  const handleUpgrade = async (req, res) => {
+    try {
+      const { plan } = req.body || {};
+      if (!plan || !["monthly", "yearly"].includes(plan)) {
+        return res.status(400).json({ error: "Invalid plan" });
+      }
+      const updatedUser = await pool.query(
+        `UPDATE users SET is_premium = true, premium_plan = $1, premium_started_at = NOW() WHERE id = $2 RETURNING id, username, email, role, is_premium, premium_plan, premium_started_at`,
+        [plan, req.user.id]
+      );
+      if (updatedUser.rowCount === 0) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json({ ok: true, user: safeUser(updatedUser.rows[0]) });
+    } catch (e) {
+      console.error("[upgrade]", e);
+      res.status(500).json({ error: "Upgrade failed" });
+    }
+  };
+
   for (const base of ["/auth", "/api/auth"]) {
     app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5, prefix: "register" }), handleRegister);
     app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10, prefix: "login" }), handleLogin);
     app.post(`${base}/logout`, handleLogout);
   }
+
+  app.post("/api/upgrade", requireAuth, rateLimit({ windowMs: 60_000, max: 3, prefix: "upgrade" }), handleUpgrade);
 
   app.get("/api/me", async (req, res) => {
     if (!req.user) return res.json({ user: null });
@@ -338,7 +379,7 @@ function setupRoutes() {
     res.json({ progress });
   });
 
-  app.post("/api/quiz/:lessonId/submit", requireAuth, async (req, res) => {
+  app.post("/api/quiz/:lessonId/submit", requireAuth, rateLimit({ windowMs: 60_000, max: 20, prefix: "quiz_submit" }), async (req, res) => {
     const lessonId = req.params.lessonId;
     const lang = req.query.lang === "en" ? "en" : "ar";
     const quiz = getQuiz(lessonId);
@@ -436,7 +477,7 @@ function setupRoutes() {
     req.session.save(() => res.json({ exam, count: exam.length }));
   });
 
-  app.post("/api/exam/submit", requireAuth, async (req, res) => {
+  app.post("/api/exam/submit", requireAuth, rateLimit({ windowMs: 60_000, max: 10, prefix: "exam_submit" }), async (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "ar";
     const { answers } = req.body || {};
     const challenge = req.session.examChallenge;
