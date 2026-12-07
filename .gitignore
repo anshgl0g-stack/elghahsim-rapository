@@ -2,6 +2,7 @@
 dist/
 build/
 .env
+.env.local
 .env.*
 !.env.example
 server/data/
@@ -11,3 +12,4 @@ server/*.log
 .neon
 coverage/
 .vite/
+Thumbs.db
