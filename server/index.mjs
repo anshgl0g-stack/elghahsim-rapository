@@ -2,7 +2,7 @@
 import "dotenv/config";
 import express from "express";
 import session from "express-session";
-import createSessionStore from "./sessionStore.js";
+import createSessionStore from "./sessionStore.mjs";
 import passport from "passport";
 import helmet from "helmet";
 import cors from "cors";
@@ -34,7 +34,7 @@ import {
   consumeHearts,
   touchStreak,
   AuthError,
-} from "./db.js";
+} from "./db.mjs";
 import {
   lessons,
   categories,
@@ -43,8 +43,8 @@ import {
   getQuiz,
   totalLessons,
   totalQuestions,
-} from "./curriculum.js";
-import { rateLimit } from "./rateLimit.js";
+} from "./curriculum.mjs";
+import { rateLimit } from "./rateLimit.mjs";
 
 const currentDir = typeof __dirname !== "undefined"
   ? __dirname
@@ -785,6 +785,7 @@ function setupRoutes() {
     }
     res.json({ isPremium: is_premium, expiresAt: premium_expires_at, daysRemaining, needsRenewal });
   });
+}
 
 function safeUser(u) {
   if (!u) return null;
@@ -818,6 +819,7 @@ function setupStaticAndErrors() {
 const ready = ensureSession();
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, "/").replace(/^\//, "")}`).href;
+
 if (!isServerless && isMain) {
   ready.then(() => {
     app.listen(PORT, "0.0.0.0", () => {

@@ -47,12 +47,12 @@ function fuzzyScore(query, text) {
   let qi = 0;
   for (let i = 0; i < t.length && qi < q.length; i++) {
     if (t[i] === q[qi]) {
-      score += i === qi ? 2 : 1; // bonus for prefix match
+      score += i === qi ? 2 : 1;
       qi++;
     }
   }
   if (qi === q.length) {
-    score += (t.length - q.length) * 0.1; // shorter is better
+    score += (t.length - q.length) * 0.1;
     return score;
   }
   return 0;
@@ -64,10 +64,9 @@ export default function CommandPalette({ onClose, onCommand, lang = "ar" }) {
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
-  // Build commands list
   const navCommands = [
     { id: "home", label: { ar: "الرئيسية", en: "Home" }, desc: { ar: "الصفحة الرئيسية", en: "Home page" }, shortcut: "g h", icon: "🏠", action: () => window.location.hash = "#/" },
-    { id: "chapters", label: { ar: "الشباتر", en: "Chapters" }, desc: { ar: "تصفح جميع الشباتر", en: "Browse all chapters" }, shortcut: "g c", icon: "📚", action: () => window.location.hash = "#/chapters" },
+    { id: "chapters", label: { ar: "الفصول", en: "Chapters" }, desc: { ar: "تصفح جميع الفصول", en: "Browse all chapters" }, shortcut: "g c", icon: "📚", action: () => window.location.hash = "#/chapters" },
     { id: "progress", label: { ar: "التقدم", en: "Progress" }, desc: { ar: "شوف تقدمك", en: "View your progress" }, shortcut: "g p", icon: "📈", action: () => window.location.hash = "#/progress" },
     { id: "exam", label: { ar: "الامتحان", en: "Exam" }, desc: { ar: "ابدأ امتحان", en: "Start exam" }, shortcut: "g e", icon: "🏆", action: () => window.location.hash = "#/exam" },
     { id: "games", label: { ar: "الألعاب", en: "Games" }, desc: { ar: "الألعاب التفاعلية", en: "Interactive games" }, shortcut: "g g", icon: "🎮", action: () => window.location.hash = "#/games" },
@@ -84,8 +83,8 @@ export default function CommandPalette({ onClose, onCommand, lang = "ar" }) {
     desc: s.key,
     shortcut: s.key,
     icon: "⌨️",
-    action: () => {},
-  });
+    action: () => {}
+  }));
 
   const allCommands = [...navCommands, ...shortcutCommands];
 

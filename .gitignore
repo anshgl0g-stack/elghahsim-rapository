@@ -13,3 +13,17 @@ server/*.log
 coverage/
 .vite/
 Thumbs.db
+
+# Kilo / Cline extension files
+.kilo/
+.cline/
+
+# Temporary test files
+test_*.js
+test_*.mjs
+check_*.cjs
+check_*.mjs
+check.ps1
+verify.ps1
+h origin main
+*.cjs

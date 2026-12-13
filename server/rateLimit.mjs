@@ -1,5 +1,5 @@
 // Copyright (c) 2026 elghashim. All rights reserved. See LICENSE.
-import { pool } from "./db.js";
+import { pool } from "./db.mjs";
 
 export function rateLimit({ windowMs = 60_000, max = 10, prefix = "rl" } = {}) {
   return async (req, res, next) => {

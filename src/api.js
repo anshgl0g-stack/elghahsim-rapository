@@ -87,5 +87,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ plan }),
     }),
+  premiumRequest: (plan) =>
+    request("/api/premium/request", {
+      method: "POST",
+      body: JSON.stringify({ plan }),
+    }),
   paymentInfo: () => request("/api/payment-info"),
 };

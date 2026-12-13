@@ -1,6 +1,6 @@
 ﻿import session from "express-session";
 import pgSession from "connect-pg-simple";
-import { pool } from "./db.js";
+import { pool } from "./db.mjs";
 
 const PgStore = pgSession(session);
 

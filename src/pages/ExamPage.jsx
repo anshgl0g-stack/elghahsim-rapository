@@ -2,6 +2,36 @@ import React, { useEffect, useState } from "react";
 import { t } from "../i18n.js";
 import Confetti from "../components/Confetti.jsx";
 
+function ReviewItem({ r, i, lang }) {
+  const isWrong = !r.correct;
+  const [showExplain, setShowExplain] = useState(isWrong);
+  const explainTitle = lang === "ar" ? "ليه دي الإجابة الصح؟" : "Why is this the correct answer?";
+  return (
+    <div key={r.id} className={`review-item ${r.correct ? "correct" : "wrong"}`}>
+      <div className="review-head">
+        <span className="review-num">{i + 1}</span>
+        <b>{r.prompt}</b>
+        <span className="review-mark">{r.correct ? "✓ " + t(lang, "correct") : "✗ " + t(lang, "wrong")}</span>
+      </div>
+      <div className="review-options">
+        {r.options.map((opt, idx) => {
+          let cls = "review-opt";
+          if (idx === r.answerIndex) cls += " opt-correct";
+          if (idx === r.selected && idx !== r.answerIndex) cls += " opt-wrong";
+          return <div key={idx} className={cls}>{opt}</div>;
+        })}
+      </div>
+      <details className="review-explain-wrapper" open={isWrong}>
+        <summary className="review-explain-summary" onClick={e => { e.preventDefault(); setShowExplain(!showExplain); }}>
+          <span>{explainTitle}</span>
+          <span className="expand-icon">{showExplain ? "▼" : "▶"}</span>
+        </summary>
+        <p className="review-explain">{r.explanation}</p>
+      </details>
+    </div>
+  );
+}
+
 export default function ExamPage({ api, lang, notify, onStats }) {
   const [questions, setQuestions] = useState(null);
   const [current, setCurrent] = useState(0);
@@ -75,35 +105,9 @@ export default function ExamPage({ api, lang, notify, onStats }) {
 
         <h2>{t(lang, "review")}</h2>
         <div className="review-list">
-          {result.review.map((r, i) => {
-            const isWrong = !r.correct;
-            const [showExplain, setShowExplain] = React.useState(isWrong);
-            const explainTitle = lang === "ar" ? "ليه دي الإجابة الصح؟" : "Why is this the correct answer?";
-            return (
-              <div key={r.id} className={`review-item ${r.correct ? "correct" : "wrong"}`}>
-                <div className="review-head">
-                  <span className="review-num">{i + 1}</span>
-                  <b>{r.prompt}</b>
-                  <span className="review-mark">{r.correct ? "✓ " + t(lang, "correct") : "✗ " + t(lang, "wrong")}</span>
-                </div>
-                <div className="review-options">
-                  {r.options.map((opt, idx) => {
-                    let cls = "review-opt";
-                    if (idx === r.answerIndex) cls += " opt-correct";
-                    if (idx === r.selected && idx !== r.answerIndex) cls += " opt-wrong";
-                    return <div key={idx} className={cls}>{opt}</div>;
-                  })}
-                </div>
-                <details className="review-explain-wrapper" open={isWrong}>
-                  <summary className="review-explain-summary" onClick={e => { e.preventDefault(); setShowExplain(!showExplain); }}>
-                    <span>{explainTitle}</span>
-                    <span className="expand-icon">{showExplain ? "▼" : "▶"}</span>
-                  </summary>
-                  <p className="review-explain">{r.explanation}</p>
-                </details>
-              </div>
-            );
-          })}
+          {result.review.map((r, i) => (
+            <ReviewItem r={r} i={i} lang={lang} />
+          ))}
         </div>
         <div className="quiz-actions">
           <a className="btn btn-ghost" href="#/">{t(lang, "navDash")}</a>

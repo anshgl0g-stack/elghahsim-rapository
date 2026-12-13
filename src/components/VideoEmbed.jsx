@@ -194,5 +194,3 @@ export default function VideoEmbed({ lessonId, videoUrl, onComplete, lang = "ar"
     </div>
   );
 }
-
-export default VideoEmbed;

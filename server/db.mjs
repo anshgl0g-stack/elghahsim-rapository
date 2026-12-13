@@ -137,16 +137,6 @@ export async function initDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits (reset_at);
 
-      CREATE TABLE IF NOT EXISTS premium_requests (
-        id         SERIAL PRIMARY KEY,
-        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        code       TEXT UNIQUE NOT NULL,
-        plan       TEXT NOT NULL,
-        status     TEXT DEFAULT 'pending',
-        created_at TIMESTAMPTZ DEFAULT NOW(),
-        approved_at TIMESTAMPTZ
-      );
-
       CREATE TABLE IF NOT EXISTS admin_logs (
         id            SERIAL PRIMARY KEY,
         admin_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

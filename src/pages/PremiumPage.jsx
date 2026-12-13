@@ -31,25 +31,30 @@ const STR = {
       { q: "هل أقدر ألغي الاشتراك؟", a: "أيوه، في أي وقت من إعدادات الحساب." },
       { q: "هل في فترة تجربة؟", a: "أيوه، 7 أيام مجانية تقدر تلغيها في أي وقت." },
       { q: "إزاي أدفع؟", a: "عبر WE Pay (محفظة وي) فقط." },
-      { q: "هل في طرق دفع تانية؟", a: "نعم، قريباً هنضيف Vodafone Cash وبطاقات الائتمان." },
+      { q: "هل في طرق دفع تانية؟", a: "حالياً WE Pay فقط، وسيتم إضافة المزيد مستقبلاً." },
       { q: "هل الاشتراك يتنقل بين الأجهزة؟", a: "أيوه، نفس الحساب يعمل على كل أجهزتك." }
     ],
     testimonial: "أفضل منصة عربية لتعلم الـ Machine Learning — الشرح واضح والأمثلة عملية.",
     testimonialAuthor: "أحمد محمد — طالب حاسبات",
     footerNote: "بالاشتراك، أنت توافق على شروط الاستخدام وسياسة الخصوصية.",
-    subscribing: "جاري الاشتراك...",
-    success: "تم الاشتراك بنجاح! استمتع بالمميزات.",
+    subscribing: "جاري إنشاء طلب الاشتراك...",
+    success: "تم إرسال طلب الاشتراك! سيتم التفعيل خلال 24 ساعة بعد مراجعة التحويل.",
     error: "حدث خطأ، حاول مرة أخرى.",
     loginRequired: "سجل الدخول أولاً للاشتراك.",
     paymentTitle: "طريقة الدفع",
     paymentSubtitle: "سعر {plan} — {price}",
-    payWith: "ادفع بـ",
     whatsappInstruction: "📸 ابعت screenshot التحويل + كودك على واتساب",
     whatsappBtn: "📱 ابعت على واتساب",
     close: "إغلاق",
     trialBtn: "ابدأ التجربة المجانية",
-    activationNotice: "⏳ التفعيل خلال 24 ساعة من تأكيد الدفع",
-    trialNotice: "🎁 7 أيام تجربة مجانية — ابدأ فوراً"
+    activationNotice: "⏳ التفعيل خلال 24 ساعة من تأكيد التحويل",
+    trialNotice: "🎁 7 أيام تجربة مجانية — ابدأ فوراً",
+    wepayLabel: "WE Pay (محفظة وي)",
+    copyNumber: "نسخ الرقم",
+    copyName: "نسخ الاسم",
+    copied: "تم النسخ!",
+    requestSent: "تم إرسال طلب الاشتراك بنجاح! كودك: {code}",
+    pendingApproval: "طلبك قيد المراجعة. سيقوم الأدمن بتفعيل الباقة بعد مراجعة التحويل.",
   },
   en: {
     title: "ML Learn Premium",
@@ -80,25 +85,30 @@ const STR = {
       { q: "Can I cancel my subscription?", a: "Yes, anytime from account settings." },
       { q: "Is there a free trial?", a: "Yes, 7 days free, cancel anytime." },
       { q: "How do I pay?", a: "Via WE Pay (Wallet) only." },
-      { q: "Are there other payment methods?", a: "Yes, Vodafone Cash and credit cards coming soon." },
+      { q: "Are there other payment methods?", a: "Currently WE Pay only, more coming soon." },
       { q: "Does subscription work across devices?", a: "Yes, same account works on all your devices." }
     ],
     testimonial: "Best Arabic platform for learning Machine Learning — clear explanations and practical examples.",
     testimonialAuthor: "Ahmed Mohamed — CS Student",
     footerNote: "By subscribing, you agree to Terms of Service and Privacy Policy.",
-    subscribing: "Subscribing...",
-    success: "Subscription successful! Enjoy the features.",
+    subscribing: "Creating subscription request...",
+    success: "Subscription request sent! Activation within 24 hours after transfer review.",
     error: "An error occurred, please try again.",
     loginRequired: "Please sign in to subscribe.",
     paymentTitle: "Payment Method",
     paymentSubtitle: "{plan} plan — {price}",
-    payWith: "Pay with",
     whatsappInstruction: "📸 Send screenshot of transfer + your code on WhatsApp",
     whatsappBtn: "📱 Open WhatsApp",
     close: "Close",
     trialBtn: "Start Free Trial",
-    activationNotice: "⏳ Activation within 24 hours of payment confirmation",
-    trialNotice: "🎁 7-day free trial — start now"
+    activationNotice: "⏳ Activation within 24 hours of transfer confirmation",
+    trialNotice: "🎁 7-day free trial — start now",
+    wepayLabel: "WE Pay (Wallet)",
+    copyNumber: "Copy Number",
+    copyName: "Copy Name",
+    copied: "Copied!",
+    requestSent: "Subscription request sent! Your code: {code}",
+    pendingApproval: "Your request is pending review. Admin will activate after verifying the transfer.",
   }
 };
 
@@ -110,6 +120,7 @@ export default function PremiumPage({ user, lang }) {
   const [paymentInfo, setPaymentInfo] = useState(null);
   const [loadingPaymentInfo, setLoadingPaymentInfo] = useState(true);
   const [copiedField, setCopiedField] = useState(null);
+  const [requestCode, setRequestCode] = useState(null);
 
   useEffect(() => {
     const fetchPaymentInfo = async () => {
@@ -132,29 +143,17 @@ export default function PremiumPage({ user, lang }) {
       return;
     }
     setSelectedPlan(plan);
-    setShowPaymentModal(true);
-  };
-
-  const handlePaymentConfirm = async () => {
-    if (!user) {
-      alert(t.loginRequired);
-      window.location.hash = "#/login";
-      return;
-    }
-    setSubscribing(selectedPlan);
+    setSubscribing(plan);
     try {
-      const res = await api.upgrade(selectedPlan);
-      if (res.ok) {
-        alert(t.success);
-        window.location.reload();
-      } else {
-        alert(t.error);
-      }
-    } catch (err) {
-      alert(t.error);
-    } finally {
+      const res = await api.premiumRequest(plan);
+      setRequestCode(res.code);
       setSubscribing(null);
-      setShowPaymentModal(false);
+      alert(t.requestSent.replace("{code}", res.code));
+      setShowPaymentModal(true);
+    } catch (err) {
+      console.error(err);
+      alert(t.error);
+      setSubscribing(null);
     }
   };
 
@@ -182,9 +181,9 @@ export default function PremiumPage({ user, lang }) {
   };
 
   const openWhatsApp = () => {
-    if (!paymentInfo?.whatsapp) return;
+    if (!paymentInfo?.whatsapp || !requestCode) return;
     const planLabel = selectedPlan === "monthly" ? (lang === "ar" ? "شهري" : "Monthly") : (lang === "ar" ? "سنوي" : "Yearly");
-    const text = encodeURIComponent(`${lang === "ar" ? "مرحباً، أريد الاشتراك في Premium" : "Hello, I want to subscribe to Premium"} (${planLabel}). WE Pay.`);
+    const text = encodeURIComponent(`${lang === "ar" ? "مرحباً، أريد الاشتراك في Premium" : "Hello, I want to subscribe to Premium"} (${planLabel}). كودي: ${requestCode}`);
     window.open(`https://wa.me/${paymentInfo.whatsapp}?text=${text}`, "_blank");
   };
 
@@ -405,8 +404,8 @@ export default function PremiumPage({ user, lang }) {
         {t.footerNote}
       </p>
 
-      {/* Payment Modal */}
-      {showPaymentModal && paymentInfo && (
+      {/* Payment Modal - WE Pay Only */}
+      {showPaymentModal && paymentInfo && requestCode && (
         <div className="modal-overlay" onClick={() => setShowPaymentModal(false)} style={{ 
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)", 
           zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" 
@@ -432,12 +431,13 @@ export default function PremiumPage({ user, lang }) {
               .trial-notice { background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius); padding: 12px; margin: 16px 0; color: var(--success); font-size: .9rem; }
               .trial-btn { background: var(--success); color: #fff; border: none; padding: 12px 24px; border-radius: var(--radius); font-weight: 700; font-size: 1rem; cursor: pointer; width: 100%; transition: background .2s; }
               .trial-btn:hover { background: #0ea36a; }
+              .code-badge { background: var(--premium); color: #000; padding: 8px 16px; border-radius: var(--radius); font-family: monospace; font-size: 1.1rem; font-weight: 700; text-align: center; margin: 16px 0; letter-spacing: 2px; }
             `}</style>
             <div className="modal-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 24px", borderBottom: "1px solid var(--border)", background: "var(--bg-secondary)" }}>
               <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)" }}>
                 {t.paymentTitle}
               </h2>
-              <button onClick={() => setShowPaymentModal(false)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "1.5rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>✕</button>
+              <button onClick={() => setShowPaymentModal(false)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "1.5rem", cursor: "pointer", lineHeight: 1, padding: "4px" }}>×</button>
             </div>
             
             <div className="modal-body" style={{ padding: "20px 24px" }}>
@@ -445,17 +445,22 @@ export default function PremiumPage({ user, lang }) {
                 {t.paymentSubtitle.replace("{plan}", planLabel(selectedPlan)).replace("{price}", formatPrice(selectedPlan))}
               </p>
 
+              {/* Request Code */}
+              <div className="code-badge">
+                {requestCode}
+              </div>
+
               {/* WE Pay Payment Card */}
               <div className="payment-card">
                 <h3 style={{ margin: "0 0 16px 0", fontSize: "1.1rem", fontWeight: 700, color: "var(--text-primary)", textAlign: "center" }}>
-                  📱 WE Pay (محفظة وي)
+                  📱 {t.wepayLabel}
                 </h3>
                 <div className="payment-row">
                   <span className="payment-label">{lang === "ar" ? "الرقم" : "Number"}</span>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                     <span className="payment-value">{paymentInfo.wepay}</span>
                     <button className="btn-copy" onClick={() => copyToClipboard(paymentInfo.wepay, "wepay")} style={{ background: "var(--accent-light)", color: "var(--accent)", border: "1px solid var(--accent)", padding: "6px 12px", borderRadius: "var(--radius)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all .2s" }}>
-                      {copiedField === "wepay" ? (lang === "ar" ? "تم النسخ!" : "Copied!") : (lang === "ar" ? "نسخ" : "Copy")}
+                      {copiedField === "wepay" ? t.copied : t.copyNumber}
                     </button>
                   </div>
                 </div>
@@ -464,7 +469,7 @@ export default function PremiumPage({ user, lang }) {
                   <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                     <span className="payment-value">{paymentInfo.wepayName}</span>
                     <button className="btn-copy" onClick={() => copyToClipboard(paymentInfo.wepayName, "wepayName")} style={{ background: "var(--accent-light)", color: "var(--accent)", border: "1px solid var(--accent)", padding: "6px 12px", borderRadius: "var(--radius)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all .2s" }}>
-                      {copiedField === "wepayName" ? (lang === "ar" ? "تم النسخ!" : "Copied!") : (lang === "ar" ? "نسخ" : "Copy")}
+                      {copiedField === "wepayName" ? t.copied : t.copyName}
                     </button>
                   </div>
                 </div>
@@ -481,6 +486,11 @@ export default function PremiumPage({ user, lang }) {
                 {t.activationNotice}
               </div>
 
+              {/* Pending Approval Notice */}
+              <div style={{ background: "var(--accent-light)", border: "1px solid var(--accent)", borderRadius: "var(--radius)", padding: "12px", margin: "16px 0", color: "var(--accent)", fontSize: "0.9rem" }}>
+                {t.pendingApproval}
+              </div>
+
               {/* Trial Notice */}
               <div className="trial-notice" style={{ background: "var(--success-bg)", border: "1px solid var(--success)", borderRadius: "var(--radius)", padding: "12px", margin: "16px 0", color: "var(--success)", fontSize: "0.9rem" }}>
                 {t.trialNotice}
@@ -493,14 +503,6 @@ export default function PremiumPage({ user, lang }) {
               <div style={{ display: "flex", gap: "12px", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
                 <button onClick={() => setShowPaymentModal(false)} className="btn btn-secondary" style={{ flex: 1 }}>
                   {t.close}
-                </button>
-                <button 
-                  onClick={handlePaymentConfirm} 
-                  className="btn btn-primary" 
-                  style={{ flex: 1 }}
-                  disabled={subscribing !== null}
-                >
-                  {subscribing ? t.subscribing : (lang === "ar" ? `تأكيد الاشتراك (${formatPrice(selectedPlan)})` : `Confirm Subscription (${formatPrice(selectedPlan)})`)}
                 </button>
               </div>
             </div>
