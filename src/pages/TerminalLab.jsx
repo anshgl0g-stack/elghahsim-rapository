@@ -1,172 +1,27 @@
-﻿import React, { useRef, useState, useEffect } from "react";
+﻿import React, { useRef, useState } from "react";
 import { t } from "../i18n.js";
-import { loadPyodide, runPythonCode, isPyodideReady } from "../utils/pyodide.js";
 
 const EXAMPLES = {
-  regression: `# Linear Regression with NumPy
-import numpy as np
-
-# Training data
-X = np.array([1, 2, 3, 4, 5], dtype=float)
-y = np.array([3.1, 5.0, 7.0, 9.2, 11.1], dtype=float)
-
-# Simple gradient descent
-w, b = 0.0, 0.0
-lr = 0.1
-epochs = 100
-
-for epoch in range(epochs):
-    y_pred = w * X + b
-    loss = np.mean((y_pred - y) ** 2)
-    dw = np.mean(2 * (y_pred - y) * X)
-    db = np.mean(2 * (y_pred - y))
-    w -= lr * dw
-    b -= lr * db
-    if epoch % 20 == 0:
-        print(f"Epoch {epoch}: w={w:.3f}, b={b:.3f}, loss={loss:.4f}")
-
-print(f"Final: w={w:.3f}, b={b:.3f}")
-print(f"Predict(2.5) = {w*2.5 + b:.3f}")
-print(f"Predict(4.0) = {w*4.0 + b:.3f}")`,
-  classification: `# Logistic Regression with NumPy
-import numpy as np
-
-# Generate sample data
-np.random.seed(42)
-n = 40
-X1 = np.random.rand(n)
-X2 = np.random.rand(n)
-y = (X1 + X2 > 1).astype(float)
-
-# Add bias
-X = np.column_stack([X1, X2, np.ones(n)])
-
-# Initialize weights
-w = np.zeros(3)
-lr = 0.1
-epochs = 100
-
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-for epoch in range(epochs):
-    z = X @ w
-    y_pred = sigmoid(z)
-    loss = -np.mean(y * np.log(y_pred + 1e-9) + (1 - y) * np.log(1 - y_pred + 1e-9))
-    grad = X.T @ (y_pred - y) / n
-    w -= lr * grad
-    if epoch % 20 == 0:
-        acc = np.mean((y_pred >= 0.5) == y)
-        print(f"Epoch {epoch}: loss={loss:.4f}, acc={acc:.2%}")
-
-print(f"Final weights: {w}")
-print(f"Final accuracy: {np.mean((sigmoid(X @ w) >= 0.5) == y):.2%}")`,
-  stats: `# Statistics with NumPy & Pandas
-import numpy as np
-import pandas as pd
-
-data = [3.1, 5.0, 7.0, 9.2, 11.1]
-arr = np.array(data)
-
-print(f"Mean: {np.mean(arr):.2f}")
-print(f"Median: {np.median(arr):.2f}")
-print(f"Std: {np.std(arr):.2f}")
-print(f"Min: {np.min(arr):.2f}")
-print(f"Max: {np.max(arr):.2f}")
-
-# With Pandas
-df = pd.DataFrame({"values": data})
-print("\nPandas describe:")
-print(df.describe())`,
-  numpy_demo: `# NumPy Array Operations
-import numpy as np
-
-# Create arrays
-a = np.array([1, 2, 3, 4, 5])
-b = np.array([10, 20, 30, 40, 50])
-
-print("Array a:", a)
-print("Array b:", b)
-print("a + b:", a + b)
-print("a * b:", a * b)
-print("a ** 2:", a ** 2)
-print("Mean of a:", np.mean(a))
-print("Std of a:", np.std(a))
-
-# 2D arrays
-matrix = np.array([[1, 2], [3, 4], [5, 6]])
-print("\nMatrix shape:", matrix.shape)
-print("Matrix:\\n", matrix)
-print("Transpose:\\n", matrix.T)
-print("Dot product:\\n", matrix @ matrix.T)`,
+  regression: `w = 0
+b = 0
+train(lr=0.1, epochs=60)
+predict(2.5)
+predict(4.0)`,
+  classification: `accuracy()
+confusion()`,
+  stats: `dataset()
+stats()`,
 };
 
 export default function TerminalLab({ lang }) {
   const [code, setCode] = useState(EXAMPLES.regression);
-  const [out, setOut] = useState([{ cls: "ok", text: lang === "ar" ? "جاهز — اختر مثالاً أو اكتب كود Python ثم اضغط تشغيل" : "Ready — pick an example or write Python code then press Run" }]);
-  const [mode, setMode] = useState("pyodide"); // "pyodide" or "builtin"
-  const [pyodideStatus, setPyodideStatus] = useState("idle"); // idle, loading, ready, error
+  const [out, setOut] = useState([{ cls: "ok", text: lang === "ar" ? "جاهز — اختر مثالاً أو اكتب كوداً ثم تشغيل" : "Ready — pick an example or write code then Run" }]);
   const bodyRef = useRef(null);
   const gutterRef = useRef(null);
   const lineCount = code.split("\n").length;
 
-  useEffect(() => {
-    if (mode === "pyodide") {
-      initPyodide();
-    }
-  }, [mode]);
-
-  const initPyodide = async () => {
-    if (isPyodideReady()) {
-      setPyodideStatus("ready");
-      return;
-    }
-    setPyodideStatus("loading");
-    try {
-      await loadPyodide();
-      setPyodideStatus("ready");
-    } catch (e) {
-      setPyodideStatus("error");
-      setOut([{ cls: "err", text: `Pyodide load failed: ${e.message}. Falling back to built-in interpreter.` }]);
-      setMode("builtin");
-    }
-  };
-
-  const run = async () => {
-    if (mode === "pyodide") {
-      await runPyodide();
-    } else {
-      runBuiltin();
-    }
-  };
-
-  const runPyodide = async () => {
-    if (!isPyodideReady()) {
-      setOut([{ cls: "err", text: "Pyodide not ready yet. Please wait..." }]);
-      return;
-    }
-    const logs = [{ cls: "cmd", text: code }];
-    setOut(logs);
-    try {
-      const result = await runPythonCode(code);
-      const newLogs = [...logs];
-      if (result.success) {
-        if (result.result !== undefined) {
-          newLogs.push({ cls: "out", text: String(result.result) });
-        }
-        newLogs.push({ cls: "ok", text: lang === "ar" ? "تم التنفيذ بنجاح" : "Execution completed" });
-      } else {
-        newLogs.push({ cls: "err", text: `Error: ${result.error}` });
-      }
-      setOut(newLogs);
-    } catch (e) {
-      setOut([...logs, { cls: "err", text: `Error: ${e.message}` }]);
-    }
-    scrollToBottom();
-  };
-
-  const runBuiltin = () => {
-    const logs = [{ cls: "cmd", text: code }];
+  const run = () => {
+    const logs = [];
     const env = {};
     let model = { w: 0, b: 0, trained: false, loss: [] };
 
@@ -219,59 +74,19 @@ export default function TerminalLab({ lang }) {
       }
     }
     setOut(logs.length ? logs : [{ cls: "out", text: "(no output)" }]);
-    scrollToBottom();
-  };
-
-  const scrollToBottom = () => {
     setTimeout(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; }, 30);
   };
 
   const clear = () => setOut([]);
 
-  const getStatusIcon = () => {
-    switch (pyodideStatus) {
-      case "loading": return "⏳";
-      case "ready": return "✅";
-      case "error": return "❌";
-      default: return "⏸️";
-    }
-  };
-
-  const getStatusText = () => {
-    switch (pyodideStatus) {
-      case "loading": return lang === "ar" ? "جاري تحميل Pyodide..." : "Loading Pyodide...";
-      case "ready": return lang === "ar" ? "Pyodide جاهز (NumPy, Pandas)" : "Pyodide ready (NumPy, Pandas)";
-      case "error": return lang === "ar" ? "خطأ في التحميل - استخدام المفسر المدمج" : "Load error - using built-in interpreter";
-      default: return lang === "ar" ? "اختر وضع Pyodide لتفعيله" : "Select Pyodide mode to activate";
-    }
-  };
-
   return (
     <div className="page">
       <h1>⌨️ {lang === "ar" ? "مختبر بايثون التفاعلي" : "Interactive Python Lab"}</h1>
-      <p className="page-sub">{lang === "ar" ? "شغّل كود Python حقيقي مع NumPy و Pandas في المتصفح عبر Pyodide (WebAssembly)" : "Run real Python with NumPy & Pandas in browser via Pyodide (WebAssembly)"}</p>
-
+      <p className="page-sub">{lang === "ar" ? "جرّب تدريب نموذج حقيقي، تنبؤ، دقة، وإحصاءات — النتيجة فورية" : "Train a real model, predict, accuracy, and stats — instant output"}</p>
       <div className="filters">
-        <button className="filter-btn" onClick={() => { setCode(EXAMPLES.regression); setMode("pyodide"); }}>{lang === "ar" ? "مثال: انحدار خطي" : "Ex: Linear Regression"}</button>
-        <button className="filter-btn" onClick={() => { setCode(EXAMPLES.classification); setMode("pyodide"); }}>{lang === "ar" ? "مثال: تصنيف" : "Ex: Classification"}</button>
-        <button className="filter-btn" onClick={() => { setCode(EXAMPLES.stats); setMode("pyodide"); }}>{lang === "ar" ? "مثال: إحصاء" : "Ex: Stats"}</button>
-        <button className="filter-btn" onClick={() => { setCode(EXAMPLES.numpy_demo); setMode("pyodide"); }}>{lang === "ar" ? "مثال: NumPy" : "Ex: NumPy"}</button>
-        <div className="mode-toggle" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
-            <input
-              type="checkbox"
-              checked={mode === "pyodide"}
-              onChange={(e) => setMode(e.target.checked ? "pyodide" : "builtin")}
-            />
-            <span>{lang === "ar" ? "Pyodide (NumPy/Pandas)" : "Pyodide (NumPy/Pandas)"}</span>
-            <span className="status-dot" style={{
-              width: "8px", height: "8px", borderRadius: "50%",
-              background: pyodideStatus === "ready" ? "var(--success)" :
-                         pyodideStatus === "loading" ? "var(--warning)" :
-                         pyodideStatus === "error" ? "var(--error)" : "var(--muted)"
-            }} title={getStatusText()} />
-          </label>
-        </div>
+        <button className="filter-btn" onClick={() => setCode(EXAMPLES.regression)}>{lang === "ar" ? "مثال: انحدار" : "Ex: Regression"}</button>
+        <button className="filter-btn" onClick={() => setCode(EXAMPLES.classification)}>{lang === "ar" ? "مثال: تصنيف" : "Ex: Classification"}</button>
+        <button className="filter-btn" onClick={() => setCode(EXAMPLES.stats)}>{lang === "ar" ? "مثال: إحصاء" : "Ex: Stats"}</button>
       </div>
 
       <div className="ide">
@@ -280,9 +95,7 @@ export default function TerminalLab({ lang }) {
           <div className="ide-tab">main.py</div>
           <div className="ide-actions">
             <button className="ide-btn" onClick={clear}>{lang === "ar" ? "مسح" : "Clear"}</button>
-            <button className="ide-run" onClick={run} disabled={mode === "pyodide" && pyodideStatus === "loading"}>
-              {mode === "pyodide" && pyodideStatus === "loading" ? (lang === "ar" ? "جاري التحميل..." : "Loading...") : ("▶ " + (lang === "ar" ? "تشغيل" : "Run"))}
-            </button>
+            <button className="ide-run" onClick={run}>▶ {lang === "ar" ? "تشغيل" : "Run"}</button>
           </div>
         </div>
 
@@ -296,12 +109,11 @@ export default function TerminalLab({ lang }) {
             onChange={(e) => setCode(e.target.value)}
             onScroll={(e) => { if (gutterRef.current) gutterRef.current.scrollTop = e.target.scrollTop; }}
             spellCheck="false"
-            placeholder={lang === "ar" ? "اكتب كود Python هنا..." : "Write Python code here..."}
           />
         </div>
 
         <div className="ide-term-head">
-          <span className="term-dot" /> TERMINAL {getStatusIcon()}
+          <span className="term-dot" /> TERMINAL
         </div>
         <div className="terminal-body" ref={bodyRef}>
           {out.length === 0 ? <div className="terminal-line out"> </div> : out.map((l, i) => (

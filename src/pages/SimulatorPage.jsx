@@ -1,110 +1,11 @@
-﻿import React, { useMemo, useState, useEffect } from "react";
+﻿import React, { useMemo, useState } from "react";
 import { t } from "../i18n.js";
-import { loadPyodide, runPythonCode, isPyodideReady } from "../utils/pyodide.js";
-
-const SIMULATION_CODE = `
-import numpy as np
-
-# Generate data
-np.random.seed(42)
-n = 40
-X1 = np.random.rand(n)
-X2 = np.random.rand(n)
-y = (X1 + X2 > 1).astype(float)
-X = np.column_stack([X1, X2, np.ones(n)])
-
-# Training
-w = np.zeros(3)
-lr = {lr}
-epochs = {epochs}
-
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-loss_history = []
-acc_history = []
-
-for epoch in range(epochs):
-    z = X @ w
-    y_pred = sigmoid(z)
-    loss = -np.mean(y * np.log(y_pred + 1e-9) + (1 - y) * np.log(1 - y_pred + 1e-9))
-    grad = X.T @ (y_pred - y) / n
-    w -= lr * grad
-    acc = np.mean((y_pred >= 0.5) == y)
-    loss_history.append(float(loss))
-    acc_history.append(float(acc * 100))
-
-result = {
-    "loss": loss_history,
-    "acc": acc_history,
-    "w1": float(w[0]),
-    "w2": float(w[1]),
-    "b": float(w[2]),
-    "final_loss": float(loss_history[-1]),
-    "final_acc": float(acc_history[-1])
-}
-result
-`;
 
 export default function SimulatorPage({ lang }) {
   const [lr, setLr] = useState(0.1);
   const [epochs, setEpochs] = useState(60);
-  const [sim, setSim] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [pyodideReady, setPyodideReady] = useState(false);
-  const [usePyodide, setUsePyodide] = useState(true);
 
-  useEffect(() => {
-    if (usePyodide) {
-      loadPyodide().then(() => setPyodideReady(true)).catch(() => setPyodideReady(false));
-    } else {
-      setPyodideReady(true);
-    }
-  }, [usePyodide]);
-
-  useEffect(() => {
-    if (loading) return;
-    if (usePyodide && pyodideReady) {
-      runPyodideSimulation();
-    } else {
-      runJSSimulation();
-    }
-  }, [lr, epochs, usePyodide, pyodideReady]);
-
-  const runPyodideSimulation = async () => {
-    setLoading(true);
-    const code = SIMULATION_CODE.replace("{lr}", lr).replace("{epochs}", epochs);
-    try {
-      const result = await runPythonCode(code);
-      if (result.success && result.result) {
-        setSim(result.result);
-      } else {
-        console.warn("Pyodide failed, falling back to JS:", result.error);
-        runJSSimulation();
-      }
-    } catch (e) {
-      console.error("Pyodide error:", e);
-      runJSSimulation();
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const runJSSimulation = () => {
-    const result = trainSimulationJS(lr, epochs);
-    setSim(result);
-    setLoading(false);
-  };
-
-  if (!sim) {
-    return (
-      <div className="page">
-        <h1>🧪 {lang === "ar" ? "المحاكي" : "Simulator"}</h1>
-        <p className="page-sub">{lang === "ar" ? "جاري تحميل المحاكي..." : "Loading simulator..."}</p>
-        <div className="spinner" style={{ margin: "2rem auto" }} />
-      </div>
-    );
-  }
+  const sim = useMemo(() => trainSimulation(lr, epochs), [lr, epochs]);
 
   const W = 620, H = 300, P = 40;
   const maxLoss = Math.max(0.001, ...sim.loss);
@@ -126,18 +27,11 @@ export default function SimulatorPage({ lang }) {
           <label className="slider">{lang === "ar" ? "عدد الدورات" : "Epochs"} <b>{epochs}</b>
             <input type="range" min="5" max="200" step="5" value={epochs} onChange={(e) => setEpochs(parseInt(e.target.value, 10))} />
           </label>
-          <label className="slider" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <input type="checkbox" checked={usePyodide} onChange={(e) => setUsePyodide(e.target.checked)} />
-            <span>{lang === "ar" ? "استخدام Pyodide (NumPy الحقيقي)" : "Use Pyodide (Real NumPy)"}</span>
-            {usePyodide && !pyodideReady && <span className="spinner" style={{ width: "14px", height: "14px" }} />}
-          </label>
         </div>
 
-        {loading && <div className="loading-overlay"><div className="spinner" /></div>}
-
         <div className="kv">
-          <div>{lang === "ar" ? "الخسارة النهائية" : "Final Loss"} = {sim.final_loss !== undefined ? sim.final_loss.toFixed(4) : sim.loss[sim.loss.length - 1].toFixed(4)}</div>
-          <div>{lang === "ar" ? "الدقة النهائية" : "Final Accuracy"} = {sim.final_acc !== undefined ? sim.final_acc.toFixed(1) : sim.acc[sim.acc.length - 1].toFixed(1)}%</div>
+          <div>{lang === "ar" ? "الخسارة النهائية" : "Final Loss"} = {sim.loss[sim.loss.length - 1].toFixed(4)}</div>
+          <div>{lang === "ar" ? "الدقة النهائية" : "Final Accuracy"} = {sim.acc[sim.acc.length - 1].toFixed(1)}%</div>
           <div>w1={sim.w1.toFixed(2)} w2={sim.w2.toFixed(2)} b={sim.b.toFixed(2)}</div>
         </div>
 
@@ -150,13 +44,12 @@ export default function SimulatorPage({ lang }) {
           <text x={P + 60} y={P - 8} fontSize="12" fill="#16a34a">Accuracy %</text>
         </svg>
         <p className="muted">{lang === "ar" ? "الأحمر = الخسارة (تنخفض)، الأخضر = الدقة (ترتفع)" : "Red = Loss (drops), Green = Accuracy (rises)"}</p>
-        {usePyodide && pyodideReady && <p className="muted" style={{ color: "var(--success)" }}>{lang === "ar" ? "✅ يعمل بواسطة Pyodide (NumPy حقيقي في المتصفح)" : "✅ Powered by Pyodide (Real NumPy in browser)"}</p>}
       </div>
     </div>
   );
 }
 
-function trainSimulationJS(lr, epochs) {
+function trainSimulation(lr, epochs) {
   let w1 = 0, w2 = 0, b = 0;
   const data = [];
   for (let i = 0; i < 40; i++) {
@@ -180,5 +73,5 @@ function trainSimulationJS(lr, epochs) {
     loss.push(l / n);
     acc.push((correct / n) * 100);
   }
-  return { loss, acc, w1, w2, b, final_loss: loss[loss.length - 1], final_acc: acc[acc.length - 1] };
+  return { loss, acc, w1, w2, b };
 }
