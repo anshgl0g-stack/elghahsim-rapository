@@ -93,12 +93,20 @@ function verifyOrigin(req, res, next) {
   const referer = req.headers.referer;
   const allowedOrigin = isProd ? process.env.ALLOWED_ORIGIN : "http://localhost:5173";
   
+  function isAllowedOrigin(origin) {
+    if (!origin) return false;
+    if (origin === allowedOrigin) return true;
+    if (origin.endsWith(".vercel.app")) return true;
+    if (origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1")) return true;
+    return false;
+  }
+
   if (["POST", "PUT", "DELETE", "PATCH"].includes(req.method)) {
     if (!origin && !referer) {
       return res.status(403).json({ error: "Missing Origin or Referer header" });
     }
     const requestOrigin = origin || new URL(referer).origin;
-    if (requestOrigin !== allowedOrigin) {
+    if (!isAllowedOrigin(requestOrigin)) {
       return res.status(403).json({ error: "Invalid Origin" });
     }
   }
