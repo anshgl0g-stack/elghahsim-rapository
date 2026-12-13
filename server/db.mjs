@@ -154,7 +154,7 @@ export async function initDb() {
         chapter_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
-      CREATE INDEX IF NOT EXISTS idx_xp_logs_user_action_date ON xp_logs (user_id, action, lesson_id, DATE(created_at));
+      CREATE INDEX IF NOT EXISTS idx_xp_logs_user_action_date ON xp_logs (user_id, action, lesson_id, created_at);
     `);
 
     await ensureColumn(client, "users", "username", "TEXT");
