@@ -1,6 +1,9 @@
 ﻿import { neonConfig, Pool } from "@neondatabase/serverless";
 import ws from "ws";
 import crypto from "node:crypto";
+import { AuthError, RegistrationError } from "./authErrors.js";
+
+export { AuthError, RegistrationError };
 
 neonConfig.webSocketConstructor = ws;
 
@@ -12,8 +15,6 @@ if (!connectionString) {
 export const pool = new Pool({ connectionString });
 
 let initialized = false;
-
-export class AuthError extends Error {}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -162,12 +163,12 @@ async function ensureColumn(client, table, column, def) {
 
 export async function createLocalUser({ username, password, name, regIp }) {
   const uname = String(username || "").trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,30}$/.test(uname)) throw new Error("اسم المستخدم: 3-30 حرفاً إنجليزياً صغيراً أو أرقام أو _");
-  if (RESERVED_USERNAMES.has(uname)) throw new Error("اسم المستخدم غير متاح");
+  if (!/^[a-z0-9_]{3,30}$/.test(uname)) throw new RegistrationError("اسم المستخدم: 3-30 حرفاً إنجليزياً صغيراً أو أرقام أو _");
+  if (RESERVED_USERNAMES.has(uname)) throw new RegistrationError("اسم المستخدم غير متاح");
   if (!password || password.length < 8)
-    throw new Error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+    throw new RegistrationError("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
   const exists = await pool.query("SELECT id FROM users WHERE username = $1", [uname]);
-  if (exists.rowCount > 0) throw new Error("اسم المستخدم موجود بالفعل");
+  if (exists.rowCount > 0) throw new RegistrationError("اسم المستخدم موجود بالفعل", 409);
   const role = "user";
   const ins = await pool.query(
     `INSERT INTO users (username, password_hash, name, email, provider, role, reg_ip)

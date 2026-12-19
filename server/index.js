@@ -2,6 +2,13 @@ import "dotenv/config";
 import express from "express";
 import session from "express-session";
 import createSessionStore from "./sessionStore.js";
+import {
+  configurePassport,
+  mountAuthRoutes,
+  requireAuth,
+  synchronizeSessionUser,
+} from "./authRoutes.js";
+import { createSessionOptions } from "./sessionConfig.js";
 import passport from "passport";
 import helmet from "helmet";
 import cors from "cors";
@@ -32,7 +39,6 @@ import {
   getHearts,
   consumeHearts,
   touchStreak,
-  AuthError,
 } from "./db.js";
 import {
   lessons,
@@ -122,23 +128,14 @@ async function ensureSession() {
         throw new Error("FATAL: SESSION_SECRET must be set in production.");
       }
       const effectiveSecret = sessionSecret || crypto.randomBytes(32).toString("hex");
-      app.use(session({
+      app.use(session(createSessionOptions({
         store: createSessionStore(),
         secret: effectiveSecret,
-        resave: false,
-        saveUninitialized: false,
-        cookie: {
-          maxAge: 1000 * 60 * 60 * 24 * 30,
-          sameSite: "lax",
-          secure: isProd || isVercel,
-        },
-      }));
+        secure: isProd || isVercel,
+      })));
       app.use(passport.initialize());
       app.use(passport.session());
-      app.use((req, res, next) => {
-        if (req.user?.id && !req.session.userId) req.session.userId = req.user.id;
-        next();
-      });
+      app.use(synchronizeSessionUser);
       setupPassport();
       setupRoutes();
       setupStaticAndErrors();
@@ -148,16 +145,7 @@ async function ensureSession() {
 }
 
 function setupPassport() {
-  passport.serializeUser((user, done) => done(null, user.id));
-  passport.deserializeUser(async (id, done) => {
-    try { done(null, (await findUserById(id)) || false); }
-    catch (e) { done(e); }
-  });
-}
-
-function requireAuth(req, res, next) {
-  if (!req.session?.userId || !req.user) return res.status(401).json({ error: "Not authenticated" });
-  next();
+  configurePassport(passport, findUserById);
 }
 
 async function requireAdmin(req, res, next) {
@@ -194,63 +182,37 @@ function shuffleOptions(opts, lang) {
 }
 
 function setupRoutes() {
-  const handleRegister = async (req, res) => {
-    try {
-      const { username, password, name } = req.body || {};
-      const ip = getClientIp(req);
-      const user = await createLocalUser({ username, password, name, regIp: ip });
-      req.login(user, (err) => {
-        if (err) return res.status(500).json({ error: "login failed" });
-        req.session.userId = user.id;
-        logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "register" });
-        req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
-      });
-    } catch (e) {
-      console.error("[register]", e.message);
-      res.status(400).json({ error: isProd ? "Registration failed" : e.message });
-    }
-  };
-  const handleLogin = async (req, res) => {
-    try {
-      const { username, password } = req.body || {};
-      const user = await authenticateLocalUser({ username, password });
-      req.login(user, (err) => {
-        if (err) return res.status(500).json({ error: "login failed" });
-        req.session.userId = user.id;
-        logVisit({ userId: user.id, username: user.username, ip: getClientIp(req), userAgent: req.headers["user-agent"], path: req.path, action: "login" });
-        req.session.save(() => res.json({ ok: true, user: safeUser(user) }));
-      });
-    } catch (e) {
-      if (e instanceof AuthError) return res.status(401).json({ error: e.message });
-      console.error("[login]", e);
-      return res.status(500).json({ error: "Internal server error" });
-    }
-  };
+  mountAuthRoutes(app, {
+    createLocalUser,
+    authenticateLocalUser,
+    findUserById,
+    getUserStats,
+    getHearts,
+    logVisit,
+    getClientIp,
+    safeUser,
+    isProd,
+  }, rateLimit);
+
   const handleLogout = (req, res) => {
     req.logout((err) => {
       if (err) return res.status(500).json({ error: "logout failed" });
-      req.session.destroy(() => res.json({ ok: true }));
+      req.session.destroy((destroyError) => {
+        if (destroyError) {
+          const code = typeof destroyError.code === "string" && /^[A-Z0-9]+$/.test(destroyError.code)
+            ? ` code=${destroyError.code}`
+            : "";
+          process.stderr.write(`[logout] session destruction failed${code}\n`);
+          return res.status(503).json({ error: "Unable to end the session. Please try again." });
+        }
+        return res.json({ ok: true });
+      });
     });
   };
 
   for (const base of ["/auth", "/api/auth"]) {
-    app.post(`${base}/register`, rateLimit({ windowMs: 60_000, max: 5, prefix: "register" }), handleRegister);
-    app.post(`${base}/login`, rateLimit({ windowMs: 60_000, max: 10, prefix: "login" }), handleLogin);
     app.post(`${base}/logout`, handleLogout);
   }
-
-  app.get("/api/me", async (req, res) => {
-    if (!req.user) return res.json({ user: null });
-    const [stats, h, u] = await Promise.all([
-      getUserStats(req.user.id),
-      getHearts(req.user.id),
-      findUserById(req.user.id),
-    ]);
-    res.json({
-      user: safeUser(req.user),
-      stats: { ...stats, hearts: h.hearts, refillAt: h.refillAt, streak: u.streak_count || 0, lastStudy: u.last_study_date || null, unlimited: !!h.unlimited },
-    });
-  });
 
   app.get("/api/hearts", requireAuth, async (req, res) => {
     res.json(await getHearts(req.user.id));
