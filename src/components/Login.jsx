@@ -94,7 +94,7 @@ export default function Login({ onLogin, api: apiProp, lang, toggleLang }) {
               </label>
               <label className="field">
                 <span>{t(lang, "phPass")}</span>
-                <input type="password" placeholder={t(lang, "phPass")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={4} />
+                <input type="password" placeholder={t(lang, "phPass")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 8 : 4} />
               </label>
               {err && <div className="form-error">{err}</div>}
               <button className="btn btn-primary btn-block" disabled={busy}>
