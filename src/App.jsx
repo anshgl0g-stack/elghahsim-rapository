@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useState, useCallback } from "react";
-import { api, setLang, getLang } from "./api.js";
+import { api, setLang, getLang, getStoredPreference, setStoredPreference } from "./api.js";
 import { t } from "./i18n.js";
 import Login from "./components/Login.jsx";
 import Layout from "./components/Layout.jsx";
@@ -29,7 +29,7 @@ export default function App() {
   const [lessons, setLessons] = useState([]);
   const [toast, setToast] = useState(null);
   const [lang, setLangState] = useState(getLang());
-  const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
+  const [theme, setTheme] = useState(() => getStoredPreference("theme", "dark"));
   const hash = useHashRoute();
 
   const notify = useCallback((msg) => { setToast(msg); setTimeout(() => setToast(null), 3000); }, []);
@@ -49,7 +49,7 @@ export default function App() {
 
   useEffect(() => { refresh(); }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr"; if (user) refresh(true); }, [lang]);
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("theme", theme); }, [theme]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; setStoredPreference("theme", theme); }, [theme]);
 
   const toggleLang = () => { const next = lang === "ar" ? "en" : "ar"; setLang(next); setLangState(next); };
   const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));

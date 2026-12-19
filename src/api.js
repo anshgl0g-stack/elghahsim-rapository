@@ -1,9 +1,26 @@
 const API = import.meta.env.VITE_API_URL || "";
 
-let LANG = localStorage.getItem("lang") || "ar";
+export function getStoredPreference(key, fallback) {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch (error) {
+    console.warn(`Unable to read localStorage preference "${key}".`, error);
+    return fallback;
+  }
+}
+
+export function setStoredPreference(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn(`Unable to save localStorage preference "${key}".`, error);
+  }
+}
+
+let LANG = getStoredPreference("lang", "ar");
 export function setLang(l) {
   LANG = l;
-  localStorage.setItem("lang", l);
+  setStoredPreference("lang", l);
 }
 export function getLang() {
   return LANG;
